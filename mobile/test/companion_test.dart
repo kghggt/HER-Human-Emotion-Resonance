@@ -21,7 +21,8 @@ class FakeDevice implements Device {
   }
 
   @override
-  Future<String?> listen() async => heard.isEmpty ? null : heard.removeAt(0);
+  Future<String?> listen(ValueChanged<String> onPartial) async =>
+      heard.isEmpty ? null : heard.removeAt(0);
   @override
   Future<void> speak(String text) async {
     spoken.add(text);

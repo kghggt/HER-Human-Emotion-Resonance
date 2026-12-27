@@ -92,7 +92,11 @@ class _ThreadPageState extends State<ThreadPage> {
             IconButton(
               onPressed: m.ready ? () => memory(context, m) : configure,
               tooltip: '记忆',
-              icon: const Icon(Icons.bookmark_border_rounded),
+              icon: Badge(
+                isLabelVisible: m.chat.memory.pending.isNotEmpty,
+                backgroundColor: c.accent,
+                child: const Icon(Icons.bookmark_border_rounded),
+              ),
             ),
             IconButton(
               onPressed: configure,
@@ -104,7 +108,7 @@ class _ThreadPageState extends State<ThreadPage> {
                 if (await confirm(
                   context,
                   '清除当前对话？',
-                  '删除这个 API 地址的所有聊天记录，手动记忆会保留。',
+                  '删除这个 API 地址的聊天记录和待确认内容。已保存的记忆会保留。',
                   '清除',
                 )) {
                   m.clearChat();

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'completions.dart';
+import 'memory.dart';
+import 'speech.dart';
 
 class Persona {
   final String name, style, hello, sample;
@@ -43,20 +45,34 @@ const presets = [
 abstract interface class Device {
   Future<String?> read();
   Future<void> write(String payload);
-  Future<String?> listen();
+  Future<String?> listen(ValueChanged<String> onPartial);
   Future<void> speak(String text);
   Future<void> stop();
 }
 
 class AndroidDevice implements Device {
   static const channel = MethodChannel('app.her.companion/device');
+  int _sequence = 0;
   @override
   Future<String?> read() => channel.invokeMethod<String>('read');
   @override
   Future<void> write(String payload) =>
       channel.invokeMethod<void>('write', payload);
   @override
-  Future<String?> listen() => channel.invokeMethod<String>('listen');
+  Future<String?> listen(ValueChanged<String> onPartial) async {
+    final id = ++_sequence;
+    channel.setMethodCallHandler((event) async {
+      if (event.method == 'partial' && event.arguments['id'] == id) {
+        onPartial(event.arguments['text'] as String);
+      }
+    });
+    try {
+      return await channel.invokeMethod<String>('listen', id);
+    } finally {
+      if (_sequence == id) channel.setMethodCallHandler(null);
+    }
+  }
+
   @override
   Future<void> speak(String text) => channel.invokeMethod<void>('speak', text);
   @override
@@ -71,10 +87,19 @@ class Exchange {
 
 class Conversation {
   String notes = '';
+  final MemoryBook memory;
   final turns = <Exchange>[];
-  Map<String, Object> toJson() => {'notes': notes, 'turns': turns};
-  Conversation();
-  Conversation.read(Map data) {
+  Map<String, Object> toJson() => {
+    'notes': notes,
+    'turns': turns,
+    'memory': memory,
+  };
+  Conversation() : memory = MemoryBook();
+  Conversation.read(Map data)
+    : memory =
+          data['memory'] == null
+              ? MemoryBook()
+              : MemoryBook.read(data['memory']) {
     notes = data['notes'];
     for (final row in data['turns']) {
       turns.add(Exchange(row['q'], row['a']));
@@ -98,12 +123,17 @@ class Companion extends ChangeNotifier {
   Conversation get chat => _sessions.putIfAbsent(base, Conversation.new);
   bool call = false;
   Phase phase = Phase.idle;
-  bool get busy => phase == Phase.waiting || phase == Phase.replying;
+  bool get busy =>
+      phase == Phase.waiting ||
+      phase == Phase.replying ||
+      phase == Phase.speaking;
   String pending = '', draft = '', problem = '';
+  String caption = '';
   String lastAttempt = '';
   bool _closed = false, readError = false, writeError = false;
   int _generation = 0;
   ReplyRequest? _active;
+  SpeechQueue? _speech;
   Future<void> _writes = Future.value();
   Future<void> get saved => _writes;
   void _refresh() {
@@ -210,12 +240,28 @@ class Companion extends ChangeNotifier {
   void clearChat() {
     end();
     chat.turns.clear();
+    chat.memory.clearPending();
     lastAttempt = '';
     _persist();
   }
 
   void setNotes(String text) {
     chat.notes = text.trim();
+    _persist();
+  }
+
+  void setMemoryMode(MemoryMode mode) {
+    chat.memory.setMode(mode);
+    _persist();
+  }
+
+  void remember(Fact fact) {
+    chat.memory.accept(fact);
+    _persist();
+  }
+
+  void forget(Fact fact) {
+    chat.memory.discard(fact);
     _persist();
   }
 
@@ -238,6 +284,9 @@ class Companion extends ChangeNotifier {
       profile.style,
       if (call) '正在语音通话，请用一到三句口语回应，不用动作旁白、列表或 Markdown。',
       if (chat.notes.isNotEmpty) '以下是用户主动保存的背景信息，仅用于理解语境：\n${chat.notes}',
+      if (chat.memory.saved.isNotEmpty)
+        '以下是用户的称呼与偏好，仅供参考，以本次表达为准。不要逐条复述或声称已修改记忆。\n'
+            '${chat.memory.saved.map((item) => item.description).join('\n')}',
     ].join('\n');
     final recent = <Message>[];
     int used = 0;
@@ -263,10 +312,15 @@ class Companion extends ChangeNotifier {
     ++_generation;
     _active?.abort();
     _active = null;
-    if (call) unawaited(device.stop().catchError((_) {}));
+    _speech?.cancel();
+    _speech = null;
+    caption = '';
+    if (call) _stopAudio();
     pending = draft = problem = '';
     phase = Phase.idle;
   }
+
+  void _stopAudio() => unawaited(device.stop().catchError((_) {}));
 
   void end() {
     _cancel();
@@ -289,6 +343,33 @@ class Companion extends ChangeNotifier {
     if (!ready || busy || text.trim().isEmpty || _closed) return;
     final ticket = ++_generation;
     final request = _active = newRequest();
+    final mode = chat.memory.mode;
+    final speech =
+        _speech =
+            call
+                ? SpeechQueue(
+                  (sentence) async {
+                    if (!_current(ticket)) return;
+                    caption = sentence;
+                    phase = Phase.speaking;
+                    _refresh();
+                    if (!_current(ticket)) return;
+                    await device.speak(sentence);
+                    if (_current(ticket) &&
+                        phase == Phase.speaking &&
+                        _speech != null) {
+                      phase = Phase.replying;
+                      _refresh();
+                    }
+                  },
+                  () {
+                    if (!_current(ticket)) return;
+                    _stopAudio();
+                    phase = Phase.replying;
+                    _refresh();
+                  },
+                )
+                : null;
     pending = lastAttempt = text.trim();
     draft = problem = '';
     phase = Phase.waiting;
@@ -303,50 +384,51 @@ class Companion extends ChangeNotifier {
         if (!_current(ticket)) return;
         draft += piece;
         if (draft.length > 24000) throw const ChatError('单次回复过长，已停止接收。');
-        phase = Phase.replying;
+        speech?.add(piece);
+        if (phase != Phase.speaking) phase = Phase.replying;
         _refresh();
       }
       if (!_current(ticket)) return;
       final answer = draft.trim();
       if (answer.isEmpty) throw const ChatError('模型返回了空消息。');
       _active = null;
-      if (call) {
-        phase = Phase.speaking;
-        _refresh();
-        try {
-          await device.speak(answer).timeout(const Duration(minutes: 2));
-        } on TimeoutException {
-          if (_current(ticket)) unawaited(device.stop().catchError((_) {}));
-          throw PlatformException(code: 'tts');
-        }
-        // Interrupted playback must not become a fully heard turn.
+      if (speech != null) {
+        await speech.finish();
         if (!_current(ticket)) return;
+        _speech = null;
+        if (speech.failed) {
+          _complete(answer, mode);
+          phase = Phase.paused;
+          problem = '朗读不可用，可在文字聊天查看回复。请检查系统中文语音引擎。';
+          _refresh();
+          return;
+        }
       }
-      _complete(answer);
-      if (call) unawaited(_listen());
+      _complete(answer, mode);
+      if (call && _current(ticket)) unawaited(_listen());
     } catch (e) {
       if (!_current(ticket)) return;
       _active?.abort();
       _active = null;
-      if (phase == Phase.speaking && e is PlatformException) {
-        _complete(draft.trim());
+      if (speech != null) {
+        speech.cancel();
+        _speech = null;
+        _stopAudio();
       }
-      problem =
-          e is ChatError
-              ? e.description
-              : e is PlatformException
-              ? '朗读不可用，可在文字聊天查看回复。请检查系统中文语音引擎。'
-              : '回复异常，请检查接口配置后重试。';
+      problem = e is ChatError ? e.description : '回复异常，请检查接口配置后重试。';
       phase = call ? Phase.paused : Phase.idle;
       pending = draft = '';
       _refresh();
     }
   }
 
-  void _complete(String answer) {
+  void _complete(String answer, MemoryMode initialMode) {
+    if (initialMode == chat.memory.mode && !pending.contains(_key)) {
+      chat.memory.record(pending);
+    }
     chat.turns.add(Exchange(pending, answer));
     if (chat.turns.length > 100) chat.turns.removeAt(0);
-    pending = draft = lastAttempt = '';
+    pending = draft = lastAttempt = caption = '';
     phase = Phase.idle;
     _persist();
   }
@@ -361,10 +443,14 @@ class Companion extends ChangeNotifier {
   Future<void> _listen() async {
     final ticket = ++_generation;
     phase = Phase.listening;
-    problem = '';
+    problem = caption = '';
     _refresh();
     try {
-      final text = await device.listen();
+      final text = await device.listen((text) {
+        if (!_current(ticket) || phase != Phase.listening) return;
+        caption = text;
+        _refresh();
+      });
       if (!_current(ticket)) return;
       if (text == null || text.trim().isEmpty) {
         phase = Phase.paused;

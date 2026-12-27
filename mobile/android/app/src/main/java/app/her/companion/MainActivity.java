@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,14 +28,16 @@ public final class MainActivity extends FlutterActivity {
     private boolean initialized;
     private boolean permissionPending;
     private MethodChannel.Result recording, playing;
+    private MethodChannel channel;
+    private int recordingId;
     private long sequence;
     private String utteranceId;
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
         Vault store = new Vault(getApplicationContext());
-        new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "app.her.companion/device")
-            .setMethodCallHandler((call, result) -> {
+        channel = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "app.her.companion/device");
+        channel.setMethodCallHandler((call, result) -> {
                 switch (call.method) {
                     case "write":
                     case "read":
@@ -50,6 +53,7 @@ public final class MainActivity extends FlutterActivity {
                         break;
                     case "listen":
                         stopAudio();
+                        recordingId = (Integer) call.arguments;
                         recording = result;
                         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             listen();
@@ -104,12 +108,21 @@ public final class MainActivity extends FlutterActivity {
                 @Override public void onRmsChanged(float level) {}
                 @Override public void onBufferReceived(byte[] b) {}
                 @Override public void onEndOfSpeech() {}
-                @Override public void onPartialResults(Bundle b) {}
+                @Override public void onPartialResults(Bundle b) {
+                    if (listener != current || b == null || recording == null) return;
+                    ArrayList<String> texts = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (texts == null || texts.isEmpty() || texts.get(0) == null) return;
+                    HashMap<String, Object> partial = new HashMap<>();
+                    partial.put("id", recordingId);
+                    partial.put("text", texts.get(0));
+                    channel.invokeMethod("partial", partial);
+                }
                 @Override public void onEvent(int event, Bundle b) {}
             });
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             current.startListening(intent);
         } catch (RuntimeException e) { finishListening(null, "unavailable"); }

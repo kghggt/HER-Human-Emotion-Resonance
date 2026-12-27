@@ -1,4 +1,8 @@
-# ✨ HER — Human Emotion Resonance (v2.0)
+# HER · Human Emotion Resonance
+
+**Android 3.0 alpha.2** 的源码和使用说明见 [mobile](mobile/README.md)。Flutter 客户端可直接连接兼容 Chat Completions 的 HTTPS 接口。支持动态光球、中文语音对话、分句朗读、人格设置和本机记忆。语音依赖手机的系统服务。
+
+## Windows 桌面版 v2.0
 
 [![GitHub release](https://img.shields.io/github/v/release/kghggt/HER-Human-Emotion-Resonance?color=blueviolet)](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v2.0)
 [![License](https://img.shields.io/github/license/kghggt/HER-Human-Emotion-Resonance?color=blue)](LICENSE)

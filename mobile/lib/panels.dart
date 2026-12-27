@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'companion.dart';
+import 'memory.dart';
 import 'orb.dart';
 
 Future<bool> confirm(
@@ -432,7 +433,9 @@ class _EditorState extends State<_Editor> {
           secret: true,
         ),
         const SizedBox(height: 12),
-        hint('服务商会收到当前输入、近期对话、人格和手动记忆，可能产生费用。切换地址需重填密钥，历史和记忆按地址隔离。保存将停止本轮回复。'),
+        hint(
+          '服务商会收到当前输入、近期对话、人格和已保存的记忆，可能产生费用。切换地址需重填密钥，历史和记忆按地址隔离。保存将停止本轮回复。',
+        ),
       ] else if (widget.kind == _Kind.persona) ...[
         hint('切换风格保留原有聊天记录和记忆。'),
         field(0, '人格名称', '例如，细腻坦率', max: 10),
@@ -440,8 +443,10 @@ class _EditorState extends State<_Editor> {
         field(2, '见面时说（选填）', '今天想聊点什么？', max: 24),
         field(3, '预览台词（选填）', '回应「今天忙了一整天，有点累。」', lines: 2, max: 60),
       ] else ...[
-        hint('填写希望小雪记住的称呼、喜好或近况。每次对话都将把这段文字发给当前模型服务，清空并保存即可忘记。'),
-        field(0, '记忆内容', '例如，我周五要做汇报。', lines: 6, max: 1200),
+        _Memories(m),
+        const SizedBox(height: 18),
+        hint('手动备注和已保存的记忆会随对话发送给当前服务商。清空备注并保存可删除备注。'),
+        field(0, '手动备注', '例如，我周五要做汇报。', lines: 3, max: 1200),
       ],
       if (error != null)
         Text(
@@ -501,4 +506,131 @@ class _EditorState extends State<_Editor> {
         ),
     ],
   );
+}
+
+class _Memories extends StatelessWidget {
+  const _Memories(this.m);
+  final Companion m;
+
+  @override
+  Widget build(BuildContext context) {
+    final book = m.chat.memory;
+    final accent = looks[m.tone].accent;
+    Widget section(String text) => Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 6),
+      child: Text(
+        text,
+        style: TextStyle(color: accent, fontWeight: FontWeight.w600),
+      ),
+    );
+    Widget row(Fact fact, {bool review = false}) {
+      final old = book.previous(fact);
+      return Container(
+        padding: const EdgeInsets.only(left: 12, right: 2),
+        margin: const EdgeInsets.only(top: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: Colors.white.withValues(alpha: .055),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(fact.description),
+                    if (review && old != null)
+                      Text(
+                        '替换「${old.description}」',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white60,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (review)
+              IconButton(
+                tooltip: '记住',
+                onPressed: book.canSave(fact) ? () => m.remember(fact) : null,
+                icon: const Icon(Icons.check_rounded),
+                color: accent,
+              ),
+            IconButton(
+              tooltip: review ? '忽略' : '删除记忆',
+              onPressed: () async {
+                if (review ||
+                    await confirm(
+                      context,
+                      '删除这条记忆？',
+                      '小雪将不再单独引用「${fact.description}」。聊天记录和手动备注可能仍含有这条信息。',
+                      '删除',
+                    )) {
+                  if (context.mounted) m.forget(fact);
+                }
+              },
+              icon: Icon(
+                review ? Icons.close_rounded : Icons.delete_outline_rounded,
+                size: 21,
+              ),
+              color: Colors.white70,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('从新对话中整理称呼和喜好', style: TextStyle(fontSize: 15)),
+        const SizedBox(height: 10),
+        SegmentedButton<MemoryMode>(
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            selectedBackgroundColor: accent,
+            selectedForegroundColor: looks[m.tone].background,
+          ),
+          segments: [
+            for (final mode in MemoryMode.values)
+              ButtonSegment(
+                value: mode,
+                label: Text(mode.label, textAlign: TextAlign.center),
+              ),
+          ],
+          selected: {book.mode},
+          onSelectionChanged: (values) => m.setMemoryMode(values.single),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          switch (book.mode) {
+            MemoryMode.off => '关闭后会清空待确认内容。已保存的记忆仍会使用，可逐条删除。',
+            MemoryMode.review => '手机会从“叫我小林”“我喜欢咖啡”这类短句里提取建议。点 ✓ 后才作为记忆使用。',
+            MemoryMode.automatic =>
+              '手机会直接保存识别出的称呼和喜好。新称呼或同一事物的相反偏好会替换旧值，请留意误记。',
+          },
+          style: const TextStyle(
+            fontSize: 13,
+            height: 1.55,
+            color: Colors.white70,
+          ),
+        ),
+        if (book.pending.isNotEmpty) ...[
+          section('待确认 · ${book.pending.length}'),
+          if (book.pending.any((item) => !book.canSave(item)))
+            const Text('记忆已满，请先删除一条再添加。'),
+          for (final fact in book.pending) row(fact, review: true),
+        ],
+        if (book.saved.isNotEmpty) ...[
+          section('已保存 · ${book.saved.length} / ${MemoryBook.limit}'),
+          for (final fact in book.saved) row(fact),
+        ],
+      ],
+    );
+  }
 }

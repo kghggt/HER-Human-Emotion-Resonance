@@ -221,9 +221,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final copy = switch (m.phase) {
       Phase.idle => m.persona.hello,
       Phase.waiting => m.pending,
-      Phase.listening => '我在听。',
+      Phase.listening => m.caption.isEmpty ? '我在听。' : m.caption,
       Phase.replying => m.draft,
-      Phase.speaking => m.draft,
+      Phase.speaking => m.caption,
       Phase.paused => m.problem.isEmpty ? '轻触光球，继续说。' : m.problem,
     };
     return SingleChildScrollView(
