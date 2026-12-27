@@ -5,12 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Route only the exact provider URL to a loopback server in tests.
 class _Loopback implements HttpClient {
-  _Loopback(this.port);
+  _Loopback(
+    this.port, [
+    this.target = 'https://api.siliconflow.cn/v1/audio/speech',
+  ]);
+  final String target;
   final int port;
   final HttpClient _client = HttpClient();
   @override
   Future<HttpClientRequest> postUrl(Uri url) {
-    expect(url.toString(), 'https://api.siliconflow.cn/v1/audio/speech');
+    expect(url.toString(), target);
     return _client.postUrl(Uri.http('127.0.0.1:$port', url.path));
   }
 
@@ -26,6 +30,42 @@ class _Loopback implements HttpClient {
 }
 
 void main() {
+  test(
+    'compatible endpoint receives only the specified model, voice, sentence and independent key',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      const config = SpeechService(
+        'https://speech.example/api/v2/audio/speech',
+        'vendor/voice-1',
+        'speaker-B',
+      );
+      server.listen((request) async {
+        expect(request.uri.path, '/api/v2/audio/speech');
+        expect(request.headers.value('Authorization'), 'Bearer independent');
+        expect(jsonDecode(await utf8.decoder.bind(request).join()), {
+          'model': 'vendor/voice-1',
+          'voice': 'speaker-B',
+          'input': '你好',
+          'response_format': 'mp3',
+        });
+        request.response.add([0x49, 0x44, 0x33, 4]);
+        await request.response.close();
+      });
+      try {
+        final client = _Loopback(server.port, config.url);
+        final audio = await HttpOverrides.runZoned(
+          () => CosyVoice.compatible(
+            config,
+          ).render('你好', Voice.custom, 'independent'),
+          createHttpClient: (_) => client,
+        );
+        expect(audio, [0x49, 0x44, 0x33, 4]);
+      } finally {
+        await server.close(force: true);
+      }
+    },
+  );
+
   test(
     'POST sends only TTS data, supports chunked MP3, refuses redirects and hides response bodies',
     () async {

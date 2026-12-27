@@ -36,12 +36,14 @@ public final class MainActivity extends FlutterActivity {
     private boolean permissionPending;
     private MethodChannel.Result recording, playing;
     private MethodChannel channel;
+    private OfflineVoice offline;
     private int recordingId;
     private long sequence;
     private String utteranceId;
 
     @Override public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        offline = new OfflineVoice(this, engine.getDartExecutor().getBinaryMessenger());
         Vault store = new Vault(getApplicationContext());
         channel = new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "app.her.companion/device");
         channel.setMethodCallHandler((call, result) -> {
@@ -85,7 +87,7 @@ public final class MainActivity extends FlutterActivity {
                     case "play":
                         stopPlayback();
                         playing = result;
-                        playMp3((byte[]) call.arguments);
+                        playAudio((byte[]) call.arguments);
                         break;
                     case "stopPlayback": stopPlayback(); result.success(null); break;
                     case "stop": stopAudio(); result.success(null); break;
@@ -190,7 +192,7 @@ public final class MainActivity extends FlutterActivity {
     }
 
     // Keep generated speech in memory. No temporary recordings on shared storage.
-    private void playMp3(byte[] bytes) {
+    private void playAudio(byte[] bytes) {
         String id = Long.toString(++sequence);
         utteranceId = id;
         try {
@@ -272,12 +274,24 @@ public final class MainActivity extends FlutterActivity {
         if (playing != null) { playing.success(null); playing = null; }
     }
 
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        if (offline != null && offline.picked(code, result, data)) return;
+        super.onActivityResult(code, result, data);
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW && offline != null) offline.release();
+    }
+
     @Override protected void onStop() {
+        if (offline != null) offline.release();
         if (!permissionPending) stopAudio();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        if (offline != null) offline.close();
         stopAudio();
         if (tts != null) tts.shutdown();
         io.shutdown();

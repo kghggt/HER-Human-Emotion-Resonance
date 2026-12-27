@@ -1,1 +1,2 @@
-# Flutter supplies its embedding rules. No additional keep rules required.
+# ONNX Runtime resolves these Java types via JNI.
+-keep class ai.onnxruntime.** { *; }

@@ -500,7 +500,7 @@ class _EditorState extends State<_Editor> {
             if (await confirm(
                   context,
                   '清空本机全部数据？',
-                  '删除所有接口的聊天记录、记忆、人格设置和密钥。此操作无法撤销。',
+                  '删除所有接口的聊天记录、记忆、人格设置和密钥。公开音色包可在声音设置中单独移除。此操作无法撤销。',
                   '全部清除',
                 ) &&
                 context.mounted) {
@@ -694,10 +694,62 @@ class _VoicesState extends State<_Voices> {
   late Voice selected = m.voice;
   late bool headset = m.headsetMode;
   final keyInput = TextEditingController();
+  final otherKey = TextEditingController();
+  late final url = TextEditingController(text: m.service?.url);
+  late final modelName = TextEditingController(text: m.service?.model);
+  late final speaker = TextEditingController(text: m.service?.speaker);
+  SpeechService? get provider =>
+      selected == Voice.custom
+          ? SpeechService(
+            url.text.trim(),
+            modelName.text.trim(),
+            speaker.text.trim(),
+          )
+          : null;
+  String get keyValue =>
+      selected == Voice.custom ? otherKey.text : keyInput.text;
+  bool installed = false;
+  String? working, report;
+  bool get busy => m.previewing || working != null;
+  bool get unavailable =>
+      working != null || (selected == Voice.local && !installed);
   String? error;
 
   @override
+  void initState() {
+    super.initState();
+    if (selected == Voice.local) checkPack();
+  }
+
+  Future<void> run(String task, Future<void> Function() action) async {
+    if (busy) return;
+    setState(() {
+      working = task;
+      error = null;
+    });
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) error = e is VoiceError ? e.message : '本机语音操作失败，请重试';
+    } finally {
+      if (mounted) setState(() => working = null);
+    }
+  }
+
+  void checkPack() => run('正在检查音色包', () async {
+    installed = await m.local.installed();
+  });
+
+  @override
   void dispose() {
+    if (working == '正在测速') m.local.cancel();
+    if (installed || selected == Voice.local) {
+      m.local.release();
+    }
+    otherKey.dispose();
+    url.dispose();
+    modelName.dispose();
+    speaker.dispose();
     keyInput.dispose();
     super.dispose();
   }
@@ -709,7 +761,7 @@ class _VoicesState extends State<_Voices> {
     }
     setState(() => error = null);
     try {
-      await m.preview(selected, keyInput.text);
+      await m.preview(selected, keyValue, provider: provider);
     } catch (e) {
       if (mounted) {
         setState(
@@ -726,7 +778,7 @@ class _VoicesState extends State<_Voices> {
 
   void save() {
     try {
-      m.configureVoice(selected, keyInput.text, headset);
+      m.configureVoice(selected, keyValue, headset, provider: provider);
       Navigator.pop(context);
     } on FormatException catch (e) {
       setState(() => error = e.message);
@@ -735,7 +787,6 @@ class _VoicesState extends State<_Voices> {
 
   @override
   Widget build(BuildContext context) {
-    final cloud = selected != Voice.system;
     const small = TextStyle(color: Colors.white70, height: 1.55, fontSize: 13);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -752,17 +803,181 @@ class _VoicesState extends State<_Voices> {
                 label: Text(voice.label),
                 selected: selected == voice,
                 onSelected:
-                    m.previewing
+                    busy
                         ? null
-                        : (_) => setState(() {
-                          selected = voice;
-                          error = null;
-                        }),
+                        : (_) {
+                          setState(() {
+                            selected = voice;
+                            error = null;
+                          });
+                          if (voice == Voice.local) checkPack();
+                        },
               ),
           ],
         ),
         const SizedBox(height: 14),
-        if (cloud) ...[
+        if (selected == Voice.local) ...[
+          const Text(
+            '原版自训音色 · 普通话',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          if (!installed) ...[
+            const Text(
+              '下载一次，选中原始 ZIP 文件导入。合成在手机上完成，无需语音密钥。下载与解压共需约 1 GiB。',
+              style: small,
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: busy ? null : () => run('打开下载页', m.local.download),
+                  icon: const Icon(Icons.download_rounded),
+                  label: const Text('下载 · 384 MiB'),
+                ),
+                OutlinedButton(
+                  onPressed:
+                      busy
+                          ? null
+                          : () => run('正在导入并校验', () async {
+                            installed = await m.local.install();
+                          }),
+                  child: const Text('导入 ZIP'),
+                ),
+              ],
+            ),
+          ] else ...[
+            const Text('音色包已就绪。测速会重新加载模型，在本机合成四句中文，不播放、不上传。', style: small),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.speed),
+                  onPressed:
+                      busy
+                          ? null
+                          : () => run('正在测速', () async {
+                            report = null;
+                            report = await m.local.benchmark();
+                          }),
+                  label: const Text('本机测速'),
+                ),
+                TextButton(
+                  onPressed:
+                      busy
+                          ? null
+                          : () async {
+                            if (await confirm(
+                                  context,
+                                  '移除原版音色？',
+                                  '释放约 521 MiB 存储空间。下载的 ZIP 文件会保留。',
+                                  '移除',
+                                ) &&
+                                mounted) {
+                              await run('正在移除音色', () async {
+                                await m.local.remove();
+                                if (m.voice == Voice.local) {
+                                  m.configureVoice(
+                                    Voice.system,
+                                    '',
+                                    m.headsetMode,
+                                  );
+                                }
+                                installed = false;
+                                report = null;
+                              });
+                            }
+                          },
+                  child: const Text('移除音色包'),
+                ),
+              ],
+            ),
+            if (report != null) SelectableText(report!, style: small),
+          ],
+          if (working != null) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 6),
+            Text('$working…', style: small),
+          ],
+        ] else if (selected == Voice.custom) ...[
+          const Text(
+            '兼容 OpenAI 的语音合成服务',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '仅填写可信服务。试听和通话会向该地址发送回复文本和独立密钥，可能收费。需支持 /audio/speech 并直接返回 MP3。',
+            style: small,
+          ),
+          TextField(
+            controller: url,
+            enabled: !busy,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            onChanged: (_) => otherKey.clear(),
+            decoration: const InputDecoration(
+              labelText: '语音接口地址',
+              hintText: 'https://example.com/v1',
+            ),
+          ),
+          TextField(
+            controller: modelName,
+            enabled: !busy,
+            autocorrect: false,
+            decoration: const InputDecoration(labelText: '语音模型'),
+          ),
+          TextField(
+            controller: speaker,
+            enabled: !busy,
+            autocorrect: false,
+            decoration: const InputDecoration(labelText: '音色 ID'),
+          ),
+          TextField(
+            controller: otherKey,
+            enabled: !busy,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            decoration: InputDecoration(
+              labelText: '语音 API Key',
+              hintText: m.service == null ? '单独填写' : '原地址可留空沿用',
+            ),
+          ),
+          if (m.service != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed:
+                    busy
+                        ? null
+                        : () async {
+                          if (await confirm(
+                                context,
+                                '移除自定义语音接口？',
+                                '同时移除该接口的密钥和音色设置。',
+                                '移除',
+                              ) &&
+                              mounted) {
+                            m.forgetService();
+                            for (final field in [
+                              url,
+                              modelName,
+                              speaker,
+                              otherKey,
+                            ]) {
+                              field.clear();
+                            }
+                            setState(() {
+                              selected = Voice.system;
+                              error = null;
+                            });
+                          }
+                        },
+                child: const Text('移除自定义语音接口'),
+              ),
+            ),
+        ] else if (selected.silicon) ...[
           const Text(
             '硅基流动 · CosyVoice2',
             style: TextStyle(fontWeight: FontWeight.w600),
@@ -789,7 +1004,7 @@ class _VoicesState extends State<_Voices> {
         ] else
           const Text('使用手机的中文语音服务，部分系统引擎可能联网。', style: small),
         const SizedBox(height: 8),
-        if (m.hasVoiceKey)
+        if (m.hasVoiceKey && selected.silicon)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -800,7 +1015,7 @@ class _VoicesState extends State<_Voices> {
                         if (await confirm(
                               context,
                               '移除语音密钥？',
-                              '通话将切回系统朗读，聊天模型的密钥保持不变。',
+                              '清除硅基流动语音密钥，其他接口保持不变。',
                               '移除',
                             ) &&
                             mounted) {
@@ -842,13 +1057,16 @@ class _VoicesState extends State<_Voices> {
                 icon: Icon(
                   m.previewing ? Icons.stop_rounded : Icons.play_arrow_rounded,
                 ),
-                onPressed: preview,
+                onPressed: unavailable ? null : preview,
                 label: Text(m.previewing ? '停止' : '试听'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(onPressed: save, child: const Text('保存声音')),
+              child: FilledButton(
+                onPressed: unavailable ? null : save,
+                child: const Text('保存声音'),
+              ),
             ),
           ],
         ),

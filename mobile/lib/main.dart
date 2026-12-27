@@ -128,7 +128,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       '和小雪通话',
       [
         '系统语音服务可能联网处理声音和朗读文本。识别文字和上下文会发送到 ${Uri.parse(m.base).host}。',
-        if (m.voice != Voice.system) '回复会送至硅基流动合成语音，可能产生费用。失败时改用系统朗读。',
+        if (m.voice.silicon) '回复会送至硅基流动合成语音，可能产生费用。失败时改用系统朗读。',
+        if (m.voice == Voice.custom)
+          '回复会送至 ${m.service?.endpoint.host} 合成语音，可能产生费用。失败时改用系统朗读。',
+        if (m.voice == Voice.local) '小雪的声音由手机离线合成，失败时改用系统朗读。',
         if (m.headsetMode) '已开启耳机接话。连接耳机后，小雪说话时也会使用麦克风和系统识别服务。',
         '小雪回复时轻触光球即可接话。',
       ].join('\n\n'),
