@@ -1,0 +1,24 @@
+# 更新记录
+
+[项目首页](README.md) · [所有发布](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases) · [开发路线](ROADMAP.md)
+
+## 仓库整理
+
+Android 源码进入默认分支的 `mobile/`，Windows 代码和其依赖移入 `desktop/`。本次整理沿用 Alpha 5 安装包与 v1 音色包，没有发布新的客户端版本。
+
+## Android 3.0
+
+| 版本 | 主要变化 |
+| --- | --- |
+| [Alpha 5](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.5) | 新增加速合成和兼容模式，支持查看分阶段耗时与复制测速结果。已导入的 v1 音色包可以继续使用。 |
+| [Alpha 4](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.4) | 从 Windows 自训模型迁移原版小雪音色，支持在手机上导入、测速和离线合成。新增兼容语音接口。 |
+| [Alpha 3](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.3) | 新增云端音色、试听、耳机接话实验功能和需要逐条确认的 AI 记忆整理。 |
+| [Alpha 2](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.2) | 流式接收回复，按句朗读，支持识别字幕和在本机整理称呼及喜好。 |
+| [Alpha 1 源码](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/02b936f08fd131cb14d8879684eb83f8b4b6a97d/mobile) | 首个 Flutter 移动端版本，加入光球界面、语音和文字聊天、人格与本地记忆。 |
+
+## Windows
+
+| 版本 | 主要变化 |
+| --- | --- |
+| [v2.0](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v2.0) | 桌面界面重构、语音过滤、高 DPI 支持和模块拆分。[完整记录](docs/changelogs/v2.0.md) |
+| [v1.0](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v1.0) | 首次提供聊天、配置和 GPT-SoVITS 本地语音能力。[完整记录](docs/changelogs/v1.0.md) |

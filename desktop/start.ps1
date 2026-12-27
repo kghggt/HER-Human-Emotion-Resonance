@@ -3,7 +3,7 @@ Set-Location $PSScriptRoot
 
 Write-Host ""
 Write-Host "  ==============================" -ForegroundColor Magenta
-Write-Host "     HER v1.0" -ForegroundColor Magenta
+Write-Host "     HER v2.0" -ForegroundColor Magenta
 Write-Host "     Human Emotion Resonance" -ForegroundColor Magenta
 Write-Host "  ==============================" -ForegroundColor Magenta
 Write-Host ""

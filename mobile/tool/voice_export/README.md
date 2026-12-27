@@ -11,11 +11,11 @@
 - `chinese-hubert-base` 和 `chinese-roberta-wwm-ext-large`，各含 config.json 和 pytorch_model.bin。后者还需 tokenizer.json。
 - 系统文件 `/usr/share/common-licenses/Apache-2.0`，用于生成 NOTICE。
 
-本次导出环境为 Python 3.9、torch 和 torchaudio 2.1.0、transformers 4.40.2、numpy 1.26.4、onnx 1.16.2、onnxruntime 1.19.2、einops 0.7.0 和 pypinyin 0.51.0。还需要满足仓库 GPT-SoVITS 的模型模块导入依赖。设置 REPO 为本仓库的绝对路径，在上述独立工作目录运行。
+本次导出环境为 Python 3.9、torch 和 torchaudio 2.1.0、transformers 4.40.2、numpy 1.26.4、onnx 1.16.2、onnxruntime 1.19.2、einops 0.7.0 和 pypinyin 0.51.0。还需要满足仓库 desktop/GPT-SoVITS 的模型模块导入依赖。设置 REPO 为本仓库的绝对路径，在上述独立工作目录运行。
 
 ```bash
 set -eu
-export GSV="$REPO/GPT-SoVITS/GPT_SoVITS"
+export GSV="$REPO/desktop/GPT-SoVITS/GPT_SoVITS"
 export PYTHONPATH="$GSV:$GSV/..:${PYTHONPATH:-}"
 tool="$REPO/mobile/tool/voice_export"
 mkdir -p model

@@ -1,46 +1,55 @@
-# ── 🔐 敏感信息 / 隐私 ────────────────────────────────────────────────────────
+# Local configuration and signing
 .env
-flag.wav
-*.wav
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+local.properties
 
-# ── 🎤 个人语音模型 ────────────────────────────────────────────────────────────
-GPT-SoVITS/GPT_weights/
-GPT-SoVITS/SoVITS_weights/
-GPT-SoVITS/Voice/
-GPT-SoVITS/output/
-GPT-SoVITS/runtime/
-GPT-SoVITS/pretrained_models/
-GPT-SoVITS/ffmpeg.exe
-GPT-SoVITS/ffprobe.exe
-GPT-SoVITS/logs/
-GPT-SoVITS/TEMP/
-GPT-SoVITS/gweight.txt
-GPT-SoVITS/sweight.txt
-
-# ── 🐍 Python ───────────────────────────────────────────────────────────────────
+# Desktop Python runtime, training data and voice model files
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
-.Python
+*.py[cod]
 *.egg-info/
+.venv/
+venv/
+.pytest_cache/
+*.wav
+*.pth
+*.ckpt
+*.safetensors
+/desktop/GPT-SoVITS/GPT_weights/
+/desktop/GPT-SoVITS/SoVITS_weights/
+/desktop/GPT-SoVITS/Voice/
+/desktop/GPT-SoVITS/output/
+/desktop/GPT-SoVITS/runtime/
+/desktop/GPT-SoVITS/pretrained_models/
+/desktop/GPT-SoVITS/ffmpeg.exe
+/desktop/GPT-SoVITS/ffprobe.exe
+/desktop/GPT-SoVITS/logs/
+/desktop/GPT-SoVITS/TEMP/
+/desktop/GPT-SoVITS/gweight.txt
+/desktop/GPT-SoVITS/sweight.txt
 
-# ── 📦 编译产物 / 分发 ──────────────────────────────────────────────────────────
-dist/
+# Build products and distributable files
 build/
+dist/
 release/
-AI_Companion.spec
+releases/
+*.spec
+*.apk
+*.aab
+*.zip
+*.zip.*
+*.bundle
+AI_Companion.exe
 
-# ── 📋 日志 ─────────────────────────────────────────────────────────────────────
+# Editors and logs
 *.log
-
-# ── 🖥️ IDE / 工具 ────────────────────────────────────────────────────────────────
+*.swp
 .vscode/
 .idea/
 .claude/
-*.swp
-AI_Companion.exe
-
-# ── 🔧 其他 ─────────────────────────────────────────────────────────────────────
-*.spec
-*.zip
+.DS_Store

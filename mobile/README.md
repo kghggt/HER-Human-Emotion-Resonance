@@ -15,7 +15,7 @@
 1. 从 [Alpha 5 发布页](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.5) 下载并安装 [ARM64 APK](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/download/v3.0.0-alpha.5/HER-3.0.0-alpha.5-arm64.apk)。手机请预留至少 1 GiB 存储空间。
 2. 在手机上下载 [HER-Voice-v1.zip](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/download/v3.0.0-alpha.4/HER-Voice-v1.zip)（约 384 MiB），保留 ZIP 格式。这个转换后的音色包公开提供，无需解锁码，任何人都能下载。
 3. 首页点声波图标，选择「原版 · 小雪」→「导入 ZIP」，在系统文件选择器中选择刚才下载的文件。应用在私有目录校验、安装约 521 MiB 的模型。成功后可以删除下载目录中的 ZIP。以后可在声音设置中单独移除已安装的音色包。
-4. 点「本机测速」，再点「试听」→「保存声音」。测速和试听无需配置聊天模型，也可在飞行模式下进行。详见[测速方法与已知限制](PERFORMANCE.md)。
+4. 点「本机测速」，再点「试听」→「保存声音」。测速和试听无需配置聊天模型，也可在飞行模式下进行。详见[测速方法与已知限制](../docs/performance.md)。
 
 选择原版小雪后，由手机合成普通话，应用不会为此调用付费 TTS。合成失败时会提示并在本次通话中改用系统朗读。系统朗读和语音识别可能联网。对话仍需调用自己的聊天模型，可能收费。
 
@@ -72,6 +72,8 @@
 本版采用分句合成和系统语音识别。耳机接话依赖识别结果，尚未实现持续全双工音频或声学回声消除。离线音色优先支持普通话，英文可能略过，数字会逐位读，多音字、韵律和声音相似度需要实听。Alpha 5 加速模式的实际速度请在自己的手机上测量。
 
 ## 本地开发
+
+可查阅[环境搭建与发布](../docs/development.md)、[代码结构](../docs/architecture.md)、[语音合成](../docs/voice.md)和[记忆规则](../docs/memory.md)。
 
 本版使用 Flutter 3.29.3、Dart 3.7.2、JDK 17、Android SDK 35 和 Gradle 8.10.2 构建。进入解压后的 mobile 目录运行以下命令。
 

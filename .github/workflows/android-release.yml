@@ -1,0 +1,41 @@
+name: Publish signed Android build
+
+# The local staging script sends only the already signed APK, notes, checksum
+# and this workflow. No signing keys or application settings reach the runner.
+on:
+  push:
+    branches: ['publish/android-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'kghggt/HER-Human-Emotion-Resonance' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify and publish a prerelease from a tagged source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#publish/android-}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]
+          apk="HER-${tag#v}-arm64.apk"
+          sha256sum -c SHA256SUMS.txt
+          test "$(sha256sum "$apk")" = "$(cat SHA256SUMS.txt)"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "$apk" > certificate.txt
+          grep -Fqx 'Signer #1 certificate SHA-256 digest: 515734b21e605f0d431dd4b4c88de6d2db65b49a3f88f1036609af8c470e59cd' certificate.txt
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > package.txt
+          grep -Fq "package: name='app.her.companion'" package.txt
+          grep -Fqx "native-code: 'arm64-v8a'" package.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$(cat SOURCE)"
+          gh release create "$tag" "$apk" SHA256SUMS.txt --verify-tag \
+            --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+            --title "HER ${tag#v} · Android ARM64" --notes-file NOTES.md
