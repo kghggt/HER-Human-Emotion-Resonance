@@ -1,0 +1,504 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import 'companion.dart';
+import 'orb.dart';
+
+Future<bool> confirm(
+  BuildContext context,
+  String title,
+  String text,
+  String ok,
+) async {
+  return await showDialog<bool>(
+        context: context,
+        builder:
+            (dialog) => AlertDialog(
+              title: Text(title),
+              content: Text(text),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: Text(ok),
+                ),
+              ],
+            ),
+      ) ??
+      false;
+}
+
+Future<T?> sheet<T>(
+  BuildContext context,
+  Companion m,
+  String title,
+  Widget Function(BuildContext) content,
+) {
+  return showModalBottomSheet<T>(
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    context: context,
+    barrierColor: const Color(0x77050307),
+    builder:
+        (ctx) => BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: ListenableBuilder(
+            listenable: m,
+            builder: (_, child) {
+              final c = looks[m.tone];
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.center,
+                      colors: [
+                        Color.alphaBlend(
+                          c.glow.withValues(alpha: .08),
+                          c.panel,
+                        ),
+                        c.panel,
+                      ],
+                    ),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(30),
+                    ),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Center(
+                            child: Container(
+                              height: 4,
+                              width: 38,
+                              decoration: BoxDecoration(
+                                color: Colors.white24,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  title,
+                                  style: const TextStyle(
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              IconButton.filledTonal(
+                                tooltip: '关闭',
+                                onPressed: () => Navigator.pop(ctx),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.white10,
+                                  foregroundColor: Colors.white,
+                                ),
+                                icon: const Icon(Icons.close_rounded, size: 20),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          content(ctx),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+  );
+}
+
+class _Choice extends StatelessWidget {
+  final String title;
+  final String? detail;
+  final bool chosen;
+  final VoidCallback select;
+  final Look? sample;
+  const _Choice(
+    this.title,
+    this.chosen,
+    this.select, {
+    this.detail,
+    this.sample,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+            color: chosen ? color.withValues(alpha: .52) : Colors.white12,
+          ),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        color:
+            chosen
+                ? color.withValues(alpha: .06)
+                : Colors.white.withValues(alpha: .018),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: select,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                if (sample != null) ...[
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        center: const Alignment(-.27, -.32),
+                        radius: .8,
+                        colors: [
+                          sample!.cream,
+                          sample!.glow,
+                          sample!.background,
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: chosen ? color : Colors.white,
+                        ),
+                      ),
+                      if (detail != null) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          detail!,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.6,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(
+                  chosen ? Icons.check_circle : Icons.circle_outlined,
+                  size: 21,
+                  color: chosen ? color : Colors.white30,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> appearance(BuildContext context, Companion m) => sheet<void>(
+  context,
+  m,
+  '光球外观',
+  (ctx) => Column(
+    children: [
+      for (final (i, c) in looks.indexed)
+        _Choice(c.name, m.tone == i, () {
+          m.setLook(color: i);
+          Navigator.pop(ctx);
+        }, sample: c),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('减少动态效果'),
+        value: m.quiet,
+        onChanged: (v) => m.setLook(reduced: v),
+      ),
+    ],
+  ),
+);
+
+Future<void> personas(BuildContext context, Companion m) async {
+  final edit = await sheet<bool>(
+    context,
+    m,
+    '小雪的人格',
+    (ctx) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '你    ',
+                style: TextStyle(color: looks[m.tone].accent),
+              ),
+              const TextSpan(text: '今天忙了一整天，有点累。'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        for (final (i, p)
+            in [...presets, if (m.custom != null) m.custom!].indexed)
+          _Choice(p.name, i == m.selected, () {
+            if (i != m.selected) m.select(i);
+            Navigator.pop(ctx);
+          }, detail: p.sample.isEmpty ? p.style : p.sample),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 54)),
+          onPressed: () => Navigator.pop(ctx, true),
+          icon: Icon(m.custom == null ? Icons.add : Icons.edit_outlined),
+          label: Text(m.custom == null ? '自定义人格' : '编辑自定义人格'),
+        ),
+        if (m.busy || m.call)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text(
+              '切换人格会结束当前回复或通话。',
+              style: TextStyle(color: Colors.white60),
+            ),
+          ),
+      ],
+    ),
+  );
+  if (edit == true && context.mounted) {
+    await sheet<void>(
+      context,
+      m,
+      '自定义人格',
+      (_) => _Editor(m, kind: _Kind.persona),
+    );
+  }
+}
+
+Future<void> settings(BuildContext context, Companion m) =>
+    sheet<void>(context, m, '模型设置', (_) => _Editor(m, kind: _Kind.model));
+Future<void> memory(BuildContext context, Companion m) =>
+    sheet<void>(context, m, '小雪的记忆', (_) => _Editor(m, kind: _Kind.notes));
+
+enum _Kind { model, persona, notes }
+
+class _Editor extends StatefulWidget {
+  final Companion m;
+  final _Kind kind;
+  const _Editor(this.m, {required this.kind});
+  @override
+  State<_Editor> createState() => _EditorState();
+}
+
+class _EditorState extends State<_Editor> {
+  Companion get m => widget.m;
+  late final List<TextEditingController> fields;
+  String? error;
+  bool visible = false;
+  @override
+  void initState() {
+    super.initState();
+    final p = m.custom;
+    fields =
+        (switch (widget.kind) {
+          _Kind.model => [m.base, m.model, ''],
+          _Kind.persona => [
+            p?.name ?? '',
+            p?.style ?? '',
+            p?.hello ?? '',
+            p?.sample ?? '',
+          ],
+          _Kind.notes => [m.chat.notes],
+        }).map((s) => TextEditingController(text: s)).toList();
+  }
+
+  @override
+  void dispose() {
+    for (final c in fields) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget field(
+    int i,
+    String label,
+    String hint, {
+    int lines = 1,
+    int? max,
+    bool secret = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: TextField(
+        controller: fields[i],
+        autocorrect: false,
+        enableSuggestions: !secret,
+        enableIMEPersonalizedLearning: !secret,
+        obscureText: secret && !visible,
+        maxLines: lines,
+        maxLength: max,
+        keyboardType: widget.kind == _Kind.model ? TextInputType.url : null,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          suffixIcon:
+              secret
+                  ? IconButton(
+                    onPressed: () => setState(() => visible = !visible),
+                    tooltip: visible ? '隐藏' : '显示',
+                    icon: Icon(
+                      visible
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                    ),
+                  )
+                  : null,
+        ),
+      ),
+    );
+  }
+
+  Widget hint(String label) => Text(
+    label,
+    style: const TextStyle(fontSize: 13, height: 1.55, color: Colors.white70),
+  );
+
+  void save() {
+    final v = fields.map((c) => c.text.trim()).toList();
+    try {
+      switch (widget.kind) {
+        case _Kind.model:
+          m.configure(v[0], v[1], v[2]);
+        case _Kind.persona:
+          if (v[0].isEmpty || v[1].isEmpty) {
+            throw const FormatException('请填写名称和性格。');
+          }
+          if (presets.any((p) => p.name == v[0])) {
+            throw const FormatException('请换一个和预设不同的名称。');
+          }
+          m.setCustom(
+            Persona(v[0], v[1], v[2].isEmpty ? '今天想聊点什么？' : v[2], v[3]),
+          );
+        case _Kind.notes:
+          m.setNotes(v[0]);
+      }
+      Navigator.pop(context);
+    } on FormatException catch (e) {
+      setState(() => error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (widget.kind == _Kind.model) ...[
+        hint(
+          '支持 OpenAI 兼容的 Chat Completions 接口。填写服务商提供的 HTTPS 地址，可带 /chat/completions。',
+        ),
+        field(0, 'API 地址', 'https://…/v1'),
+        field(1, '模型名称', '填写服务商列出的完整模型 ID'),
+        field(
+          2,
+          'API Key',
+          m.ready ? '已保存，同一地址留空可沿用' : '仅在此手机上配置',
+          secret: true,
+        ),
+        const SizedBox(height: 12),
+        hint('服务商会收到当前输入、近期对话、人格和手动记忆，可能产生费用。切换地址需重填密钥，历史和记忆按地址隔离。保存将停止本轮回复。'),
+      ] else if (widget.kind == _Kind.persona) ...[
+        hint('切换风格保留原有聊天记录和记忆。'),
+        field(0, '人格名称', '例如，细腻坦率', max: 10),
+        field(1, '性格与表达习惯', '先听我把话说完，再给自己的看法。', lines: 4, max: 600),
+        field(2, '见面时说（选填）', '今天想聊点什么？', max: 24),
+        field(3, '预览台词（选填）', '回应「今天忙了一整天，有点累。」', lines: 2, max: 60),
+      ] else ...[
+        hint('填写希望小雪记住的称呼、喜好或近况。每次对话都将把这段文字发给当前模型服务，清空并保存即可忘记。'),
+        field(0, '记忆内容', '例如，我周五要做汇报。', lines: 6, max: 1200),
+      ],
+      if (error != null)
+        Text(
+          error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      const SizedBox(height: 18),
+      FilledButton(
+        onPressed: save,
+        child: Text(widget.kind == _Kind.persona ? '保存并使用' : '保存'),
+      ),
+      if (widget.kind == _Kind.persona && m.custom != null)
+        TextButton(
+          onPressed: () async {
+            if (await confirm(context, '删除自定义人格？', '现有的对话和记忆会保留。', '删除') &&
+                context.mounted) {
+              m.setCustom(null);
+              Navigator.pop(context);
+            }
+          },
+          child: const Text('删除自定义人格'),
+        ),
+      if (widget.kind == _Kind.model && m.ready)
+        TextButton(
+          onPressed: () async {
+            if (await confirm(
+                  context,
+                  '移除密钥？',
+                  '保留当前会话。再次使用此服务需要重新填写密钥。',
+                  '移除',
+                ) &&
+                context.mounted) {
+              m.forgetKey();
+              Navigator.pop(context);
+            }
+          },
+          child: const Text('移除已保存的密钥'),
+        ),
+      if (widget.kind == _Kind.model)
+        TextButton(
+          onPressed: () async {
+            if (await confirm(
+                  context,
+                  '清空本机全部数据？',
+                  '删除所有接口的聊天记录、记忆、人格设置和密钥。此操作无法撤销。',
+                  '全部清除',
+                ) &&
+                context.mounted) {
+              m.resetAll();
+              Navigator.pop(context);
+            }
+          },
+          child: const Text(
+            '清空本机全部数据',
+            style: TextStyle(color: Color(0xffffaba0)),
+          ),
+        ),
+    ],
+  );
+}

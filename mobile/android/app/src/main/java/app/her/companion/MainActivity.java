@@ -1,0 +1,186 @@
+package app.her.companion;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import io.flutter.embedding.android.FlutterActivity;
+import io.flutter.embedding.engine.FlutterEngine;
+import io.flutter.plugin.common.MethodChannel;
+
+public final class MainActivity extends FlutterActivity {
+    private static final int MIC = 31;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private SpeechRecognizer listener;
+    private TextToSpeech tts;
+    private boolean initialized;
+    private boolean permissionPending;
+    private MethodChannel.Result recording, playing;
+    private long sequence;
+    private String utteranceId;
+
+    @Override public void configureFlutterEngine(FlutterEngine engine) {
+        super.configureFlutterEngine(engine);
+        Vault store = new Vault(getApplicationContext());
+        new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "app.her.companion/device")
+            .setMethodCallHandler((call, result) -> {
+                switch (call.method) {
+                    case "write":
+                    case "read":
+                        io.execute(() -> {
+                            try {
+                                if (call.method.equals("write")) store.write((String) call.arguments);
+                                String data = call.method.equals("read") ? store.read() : null;
+                                runOnUiThread(() -> result.success(data));
+                            } catch (Exception e) {
+                                runOnUiThread(() -> result.error("storage", "本地存储不可用", null));
+                            }
+                        });
+                        break;
+                    case "listen":
+                        stopAudio();
+                        recording = result;
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            listen();
+                        } else if (!permissionPending) {
+                            permissionPending = true;
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+                        }
+                        break;
+                    case "speak":
+                        stopAudio();
+                        playing = result;
+                        play((String) call.arguments);
+                        break;
+                    case "stop": stopAudio(); result.success(null); break;
+                    default: result.notImplemented();
+                }
+            });
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
+        super.onRequestPermissionsResult(code, names, grants);
+        if (code != MIC) return;
+        permissionPending = false;
+        if (recording == null) return;
+        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) listen();
+        else finishListening(null, "permission");
+    }
+
+    private void listen() {
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                finishListening(null, "unavailable");
+                return;
+            }
+            final SpeechRecognizer current = SpeechRecognizer.createSpeechRecognizer(this);
+            listener = current;
+            current.setRecognitionListener(new RecognitionListener() {
+                @Override public void onResults(Bundle results) {
+                    if (listener != current) return;
+                    ArrayList<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    finishListening(texts == null || texts.isEmpty() ? null : texts.get(0), null);
+                }
+                @Override public void onError(int error) {
+                    if (listener != current) return;
+                    String reason = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "permission"
+                        : (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH)
+                        ? "silence" : "recognition";
+                    finishListening(null, reason);
+                }
+                @Override public void onReadyForSpeech(Bundle b) {}
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float level) {}
+                @Override public void onBufferReceived(byte[] b) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onPartialResults(Bundle b) {}
+                @Override public void onEvent(int event, Bundle b) {}
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            current.startListening(intent);
+        } catch (RuntimeException e) { finishListening(null, "unavailable"); }
+    }
+
+    private void finishListening(String text, String error) {
+        SpeechRecognizer old = listener;
+        listener = null;
+        if (old != null) old.destroy();
+        MethodChannel.Result cb = recording;
+        recording = null;
+        if (cb == null) return;
+        if (error == null) cb.success(text);
+        else cb.error(error, error, null);
+    }
+
+    private void play(String text) {
+        String id = Long.toString(++sequence);
+        utteranceId = id;
+        if (initialized) { speakReady(id, text); return; }
+        if (tts != null) tts.shutdown();
+        try {
+            tts = new TextToSpeech(getApplicationContext(), status -> runOnUiThread(() -> {
+                if (!id.equals(utteranceId)) return;
+                if (status != TextToSpeech.SUCCESS || tts.setLanguage(Locale.SIMPLIFIED_CHINESE) < 0) {
+                    finishSpeaking(id, true);
+                    return;
+                }
+                initialized = true;
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String name) {}
+                    @Override public void onDone(String name) { finishSpeaking(name, false); }
+                    @Override public void onError(String name) { finishSpeaking(name, true); }
+                });
+                speakReady(id, text);
+            }));
+        } catch (RuntimeException e) { finishSpeaking(id, true); }
+    }
+
+    private void speakReady(String id, String text) {
+        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR)
+            finishSpeaking(id, true);
+    }
+
+    private void finishSpeaking(String id, boolean failed) {
+        runOnUiThread(() -> {
+            if (!id.equals(utteranceId) || playing == null) return;
+            MethodChannel.Result cb = playing;
+            playing = null;
+            utteranceId = null;
+            if (failed) cb.error("tts", "无法朗读", null);
+            else cb.success(null);
+        });
+    }
+
+    private void stopAudio() {
+        finishListening(null, null);
+        utteranceId = null;
+        if (tts != null) tts.stop();
+        if (playing != null) { playing.success(null); playing = null; }
+    }
+
+    @Override protected void onStop() {
+        if (!permissionPending) stopAudio();
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        stopAudio();
+        if (tts != null) tts.shutdown();
+        io.shutdown();
+        super.onDestroy();
+    }
+}
