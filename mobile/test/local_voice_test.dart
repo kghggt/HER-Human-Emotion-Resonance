@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:companion/companion.dart';
 import 'package:companion/main.dart';
 import 'package:companion/voice.dart';
@@ -15,7 +16,7 @@ class _Local extends LocalVoice {
   int cancellations = 0, releases = 0, warmups = 0;
 
   @override
-  Future<Uint8List> render(String input) {
+  Future<Uint8List> render(String input, {bool fast = true}) {
     inputs.add(input);
     final pending = Completer<Uint8List>();
     rendered.add(pending);
@@ -27,7 +28,7 @@ class _Local extends LocalVoice {
   @override
   void release() => releases++;
   @override
-  void warm() => warmups++;
+  void warm({bool fast = true}) => warmups++;
 }
 
 class _Speaker extends Ears {
@@ -40,6 +41,97 @@ class _Speaker extends Ears {
 }
 
 void main() {
+  test(
+    'Alpha 4 local settings default to accelerated, compatibility persists independently',
+    () async {
+      final d = Ears();
+      final m =
+          Companion(d)
+            ..configure(base, 'chat', 'chat-secret')
+            ..configureVoice(Voice.local, '', false);
+      await m.saved;
+      d.snapshot = jsonEncode(
+        (jsonDecode(d.snapshot!) as Map)..remove('fastVoice'),
+      );
+      final updated = Companion(d);
+      await updated.load();
+      expect(updated.voice, Voice.local);
+      expect(updated.fastVoice, true);
+      updated.configureVoice(Voice.local, '', false, fast: false);
+      updated.configureVoice(Voice.system, '', false);
+      await updated.saved;
+      final restored = Companion(d);
+      await restored.load();
+      expect(restored.fastVoice, false);
+      expect(restored.ready, true);
+      restored.resetAll();
+      expect(restored.fastVoice, true);
+    },
+  );
+
+  testWidgets(
+    'preview, warm and queued synthesis pass the selected mode to Android',
+    (t) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(LocalVoice.channel, (call) async {
+        if (['render', 'warm'].contains(call.method)) {
+          final arg = call.arguments as Map;
+          calls.add('${call.method}/${arg["fast"]}');
+          if (call.method == 'render') {
+            expect(arg['text'], isNotEmpty);
+            return Uint8List(4);
+          }
+        }
+        return null;
+      });
+      final d = Ears()..heard.add('开始');
+      final m =
+          Companion(d, newRequest: () => FakeRequest(Stream.value('第一句。第二句。')))
+            ..configure(base, 'chat', 'secret')
+            ..configureVoice(Voice.local, '', false, fast: false);
+      await m.preview(Voice.local, '', fast: true);
+      await m.startCall();
+      await t.pump();
+      m.end();
+      expect(calls, [
+        'render/true',
+        'warm/false',
+        'render/false',
+        'render/false',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'benchmark shows actual mode if Android cannot load faster graph',
+    (t) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(LocalVoice.channel, (call) async {
+        expect(call.method, 'benchmark');
+        expect(call.arguments, {'fast': true});
+        return {
+          'device': 'Test',
+          'ram': 12,
+          'load': 2100,
+          'first': 1200,
+          'time': 8110,
+          'audio': 8000,
+          'pss': 890,
+          'fast': false,
+          'context': 210,
+          'semantic': 4000,
+          'vocoder': 3900,
+        };
+      });
+      final result = await const LocalVoice().benchmark();
+      expect(result, contains('已自动回退'));
+      expect(result, contains('语音编码 4.00 秒'));
+      expect(result, contains('跟不上播放'));
+    },
+  );
   test(
     'local pipeline prefetches just one phrase, drains in order and never asks for an API key',
     () async {
@@ -248,6 +340,10 @@ void main() {
             'time': 3400,
             'audio': 8000,
             'pss': 820,
+            'fast': (call.arguments as Map)['fast'],
+            'context': 200,
+            'semantic': 2000,
+            'vocoder': 1200,
           },
           'render' => Uint8List.fromList([1]),
           _ => null,
@@ -273,11 +369,27 @@ void main() {
       );
       await tap(find.text('导入 ZIP'));
       await tap(find.text('本机测速'));
-      expect(find.textContaining('实时率 RTF 0.42'), findsOneWidget);
+      expect(find.textContaining('实时率 RTF 0.425'), findsOneWidget);
+      expect(find.textContaining('加速 · Test'), findsOneWidget);
+      String? copied;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'];
+        }
+        return null;
+      });
+      await tap(find.text('复制结果'));
+      expect(copied, contains('波形生成 1.20 秒'));
+      expect(find.text('已复制'), findsOneWidget);
+      await tap(find.text('加速合成'));
+      expect(find.textContaining('实时率 RTF'), findsNothing);
+      await tap(find.text('本机测速'));
+      expect(find.textContaining('兼容 · Test'), findsOneWidget);
       await tap(find.text('试听'));
       expect(d.audio.length, 1);
       await tap(find.text('保存声音'));
       expect(m.voice, Voice.local);
+      expect(m.fastVoice, false);
       expect(t.takeException(), isNull);
     },
   );

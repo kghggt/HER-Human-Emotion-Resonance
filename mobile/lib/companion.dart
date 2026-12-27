@@ -143,6 +143,7 @@ class Companion extends ChangeNotifier {
   final _prepared = <Future<Uint8List?>>[];
   bool _usingLocal = false;
   Voice voice = Voice.system;
+  bool fastVoice = true;
   bool headsetMode = false;
   String _voiceKey = '', voiceNotice = '';
   bool get hasVoiceKey => _voiceKey.isNotEmpty;
@@ -201,6 +202,7 @@ class Companion extends ChangeNotifier {
         _serviceKey = raw['speechKey'] ?? '';
       }
       voice = Voice.values.byName(raw['voice'] ?? 'system');
+      fastVoice = raw['fastVoice'] != false;
       headsetMode = raw['headsetMode'] == true;
       tone = raw['tone'];
       quiet = raw['quiet'];
@@ -224,6 +226,7 @@ class Companion extends ChangeNotifier {
       _serviceKey = '';
       service = null;
       voice = Voice.system;
+      fastVoice = true;
       headsetMode = false;
       readError = true;
     }
@@ -237,6 +240,7 @@ class Companion extends ChangeNotifier {
       'model': model,
       'key': _key,
       'voice': voice.name,
+      'fastVoice': fastVoice,
       'voiceKey': _voiceKey,
       'speechService': service,
       'speechKey': _serviceKey,
@@ -333,6 +337,7 @@ class Companion extends ChangeNotifier {
     String input,
     bool headset, {
     SpeechService? provider,
+    bool? fast,
   }) {
     final key = _validatedVoiceKey(selected, input, provider);
     stopPreview();
@@ -342,6 +347,7 @@ class Companion extends ChangeNotifier {
       _serviceKey = key;
     }
     voice = selected;
+    if (selected == Voice.local && fast != null) fastVoice = fast;
     headsetMode = headset;
     _persist();
   }
@@ -371,6 +377,7 @@ class Companion extends ChangeNotifier {
     Voice selected,
     String input, {
     SpeechService? provider,
+    bool? fast,
   }) async {
     if (busy || call || previewing || _closed) return;
     final key = _validatedVoiceKey(selected, input, provider);
@@ -384,6 +391,7 @@ class Companion extends ChangeNotifier {
         key,
         ticket,
         provider: provider,
+        fast: fast,
       ).timeout(Duration(seconds: selected == Voice.local ? 60 : 25));
     } on TimeoutException {
       if (!_current(ticket)) return;
@@ -413,7 +421,10 @@ class Companion extends ChangeNotifier {
     _usingLocal = true;
     // Attach error handling immediately, including to the look-ahead sentence.
     _prepared.add(
-      local.render(sentence).then<Uint8List?>((b) => b).catchError((_) => null),
+      local
+          .render(sentence, fast: fastVoice)
+          .then<Uint8List?>((b) => b)
+          .catchError((_) => null),
     );
   }
 
@@ -423,13 +434,14 @@ class Companion extends ChangeNotifier {
     String key,
     int ticket, {
     SpeechService? provider,
+    bool? fast,
   }) async {
     if (selected == Voice.system) return device.speak(sentence);
     if (selected == Voice.local) {
       _usingLocal = true;
       final audio =
           _prepared.isEmpty
-              ? await local.render(sentence)
+              ? await local.render(sentence, fast: fast ?? fastVoice)
               : await _prepared.removeAt(0);
       if (!_current(ticket)) return;
       if (audio == null) throw const VoiceError('本机语音合成失败');
@@ -558,6 +570,7 @@ class Companion extends ChangeNotifier {
     _serviceKey = '';
     service = null;
     voice = Voice.system;
+    fastVoice = true;
     headsetMode = false;
     lastAttempt = '';
     custom = null;
@@ -849,7 +862,7 @@ class Companion extends ChangeNotifier {
     call = true;
     if (voice == Voice.local && !_fallback) {
       _usingLocal = true;
-      local.warm();
+      local.warm(fast: fastVoice);
     }
     await _listen();
   }

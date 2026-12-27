@@ -21,8 +21,24 @@ final class HerVoice implements AutoCloseable {
     private final float[] referenceFeatures;
     private final Random random = new Random();
     private OrtSession context, semantic, vocoder;
+    final boolean accelerated;
+    private static final String[] KV = new String[48];
+    static {
+        for (int i = 0; i < KV.length; i++) KV[i] = "kv" + i;
+    }
+
+    static final class Benchmark {
+        // Keep the text sampler repeatable across modes without seeding live conversation.
+        private final Random sampler = new Random(4321);
+        long contextNs, semanticNs, vocoderNs;
+    }
 
     HerVoice(File folder) throws Exception {
+        this(folder, null);
+    }
+
+    HerVoice(File folder, File graph) throws Exception {
+        accelerated = graph != null;
         reference = readIds(new File(folder, "reference.ids"));
         prompt = readIds(new File(folder, "prompt.bin"));
         referenceFeatures = new float[reference.length * WIDTH];
@@ -43,7 +59,8 @@ final class HerVoice implements AutoCloseable {
             options.addConfigEntry("session.intra_op.allow_spinning", "0");
             options.setMemoryPatternOptimization(false);
             context = env.createSession(new File(folder, "context.onnx").getPath(), options);
-            semantic = env.createSession(new File(folder, "semantic.onnx").getPath(), options);
+            File decoder = accelerated ? graph : new File(folder, "semantic.onnx");
+            semantic = env.createSession(decoder.getPath(), options);
             vocoder = env.createSession(new File(folder, "vocoder.onnx").getPath(), options);
         } catch (Exception error) {
             close();
@@ -162,7 +179,7 @@ final class HerVoice implements AutoCloseable {
                 env, FloatBuffer.wrap(rows), new long[] {rows.length / WIDTH, WIDTH});
     }
 
-    private int sample(FloatBuffer logits, boolean[] used, int step) {
+    private int sample(FloatBuffer logits, boolean[] used, int step, Random sampler) {
         int[] top = {-1, -1, -1, -1, -1};
         float[] scores = new float[top.length];
         Arrays.fill(scores, Float.NEGATIVE_INFINITY);
@@ -185,7 +202,7 @@ final class HerVoice implements AutoCloseable {
             return EOS;
         double sum = 0;
         for (float v : scores) sum += Math.exp(v - scores[0]);
-        double val = random.nextDouble() * sum;
+        double val = sampler.nextDouble() * sum;
         for (int j = 0; j < top.length; j++) {
             val -= Math.exp(scores[j] - scores[0]);
             if (val <= 0)
@@ -203,7 +220,8 @@ final class HerVoice implements AutoCloseable {
      * Prefill the text and reference once. Pass the native KV tensor directly
      * to the next step instead of copying it across JNI for every token.
      */
-    private long[] generate(Input input, BooleanSupplier cancelled) throws OrtException {
+    private long[] generate(Input input, BooleanSupplier cancelled, OnnxTensor projected, Random sampler)
+            throws OrtException {
         int text = reference.length + input.ids.length;
         int len = text + prompt.length;
         long[] ids = new long[len], pos = new long[len], rows = new long[len];
@@ -221,9 +239,11 @@ final class HerVoice implements AutoCloseable {
         int limit = Math.min(480, Math.max(60, input.ids.length * 8 + 28));
         long[] units = new long[limit];
         OrtSession.Result prior = null;
-        try (OnnxTensor projected = features(input);
-                OnnxTensor initial = OnnxTensor.createTensor(
-                        env, FloatBuffer.allocate(48 * 512), new long[] {48, 16, 1, 32})) {
+        int blocks = accelerated ? 1 : KV.length;
+        Map<String, OnnxTensor> args = new LinkedHashMap<>();
+        args.put("features", projected);
+        try (OnnxTensor initial = OnnxTensor.createTensor(
+                     env, FloatBuffer.allocate(blocks * 512), new long[] {blocks, 16, 1, 32})) {
             for (int t = 0; t < limit; t++) {
                 check(cancelled);
                 int n = ids.length;
@@ -238,18 +258,24 @@ final class HerVoice implements AutoCloseable {
                 try (OnnxTensor a = ints(ids); OnnxTensor b = ints(pos); OnnxTensor c = ints(rows);
                         OnnxTensor d = OnnxTensor.createTensor(
                                 env, FloatBuffer.wrap(mask), new long[] {n, columns})) {
-                    Map<String, OnnxTensor> args = new HashMap<>();
                     args.put("ids", a);
                     args.put("pos", b);
                     args.put("rows", c);
                     args.put("mask", d);
-                    args.put("features", projected);
-                    args.put("cache", prior == null ? initial : (OnnxTensor) prior.get(1));
+                    if (accelerated) {
+                        // Return each layer's native key/value tensors to the same layer.
+                        // The initial masked zero block can be shared by all 48 inputs.
+                        for (int k = 0; k < KV.length; k++) {
+                            args.put(KV[k], prior == null ? initial : (OnnxTensor) prior.get(k + 1));
+                        }
+                    } else {
+                        args.put("cache", prior == null ? initial : (OnnxTensor) prior.get(1));
+                    }
                     OrtSession.Result next = semantic.run(args);
                     if (prior != null)
                         prior.close();
                     prior = next;
-                    int unit = sample(((OnnxTensor) next.get(0)).getFloatBuffer(), used, t);
+                    int unit = sample(((OnnxTensor) next.get(0)).getFloatBuffer(), used, t, sampler);
                     if (unit == EOS) {
                         if (t < 4)
                             throw new IllegalStateException("Too few speech tokens");
@@ -270,9 +296,20 @@ final class HerVoice implements AutoCloseable {
     }
 
     byte[] synthesize(String text, BooleanSupplier cancelled) throws OrtException {
+        return synthesize(text, cancelled, null);
+    }
+
+    byte[] synthesize(String text, BooleanSupplier cancelled, Benchmark timing) throws OrtException {
         check(cancelled);
+        long start = System.nanoTime();
         Input input = lex(normalize(text));
-        long[] units = generate(input, cancelled);
+        long[] units;
+        long encoded;
+        try (OnnxTensor projected = features(input)) {
+            encoded = System.nanoTime();
+            units = generate(input, cancelled, projected, timing == null ? random : timing.sampler);
+        }
+        long decoded = System.nanoTime();
         check(cancelled);
         try (OnnxTensor codes = OnnxTensor.createTensor(
                      env, LongBuffer.wrap(units), new long[] {1, units.length});
@@ -284,7 +321,13 @@ final class HerVoice implements AutoCloseable {
             try (OrtSession.Result result = vocoder.run(args)) {
                 check(cancelled);
                 FloatBuffer pcm = ((OnnxTensor) result.get(0)).getFloatBuffer();
-                return wav(pcm);
+                byte[] wave = wav(pcm);
+                if (timing != null) {
+                    timing.contextNs += encoded - start;
+                    timing.semanticNs += decoded - encoded;
+                    timing.vocoderNs += System.nanoTime() - decoded;
+                }
+                return wave;
             }
         }
     }

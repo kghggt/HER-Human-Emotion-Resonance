@@ -61,7 +61,7 @@ class LocalVoice {
   const LocalVoice();
   static const channel = MethodChannel('app.her.companion/offline');
 
-  Future<T?> _invoke<T>(String name, [String? input]) async {
+  Future<T?> _invoke<T>(String name, [Object? input]) async {
     try {
       return await channel.invokeMethod<T>(name, input);
     } on PlatformException catch (e) {
@@ -77,18 +77,27 @@ class LocalVoice {
   Future<void> download() => _invoke<void>('download');
   void cancel() => unawaited(_invoke<void>('cancel').catchError((_) {}));
   void release() => unawaited(_invoke<void>('release').catchError((_) {}));
-  void warm() => unawaited(_invoke<void>('warm').catchError((_) {}));
-  Future<Uint8List> render(String input) async =>
-      (await _invoke<Uint8List>('render', input))!;
-  Future<String> benchmark() async {
-    final report = (await _invoke<Map>('benchmark'))!;
+  void warm({bool fast = true}) =>
+      unawaited(_invoke<void>('warm', {'fast': fast}).catchError((_) {}));
+  Future<Uint8List> render(String input, {bool fast = true}) async =>
+      (await _invoke<Uint8List>('render', {'fast': fast, 'text': input}))!;
+  Future<String> benchmark({bool fast = true}) async {
+    final report = (await _invoke<Map>('benchmark', {'fast': fast}))!;
     final rtf = report['time'] / report['audio'] as double;
     String seconds(String key) => (report[key] / 1000).toStringAsFixed(2);
+    final active = report['fast'] == true;
+    final mode =
+        active
+            ? '加速'
+            : fast
+            ? '兼容（已自动回退）'
+            : '兼容';
     return [
-      '${report['device']} · 系统可见内存 ${report['ram'].toStringAsFixed(1)} GiB',
+      'HER A5 · $mode · ${report['device']} · 可见内存 ${report['ram'].toStringAsFixed(1)} GiB',
       '加载 ${seconds('load')} 秒 · 首句合成 ${seconds('first')} 秒',
       '合成 ${seconds('audio')} 秒语音用时 ${seconds('time')} 秒',
-      '实时率 RTF ${rtf.toStringAsFixed(2)} · 应用 PSS 采样最高 ${report['pss']} MiB',
+      '实时率 RTF ${rtf.toStringAsFixed(3)} · 应用 PSS 采样最高 ${report['pss']} MiB',
+      '文本处理 ${seconds('context')} 秒 · 语音编码 ${seconds('semantic')} 秒 · 波形生成 ${seconds('vocoder')} 秒',
       if (rtf < 0.8)
         '本轮合成快于播放，建议试听并连续通话测试。'
       else if (rtf < 1)

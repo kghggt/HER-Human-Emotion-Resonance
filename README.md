@@ -1,6 +1,6 @@
 # HER · Human Emotion Resonance
 
-**Android 3.0 alpha.4** 可从 [GitHub Releases](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.4) 下载 APK 和原版小雪音色包。[使用说明](mobile/README.md) · [性能测试](mobile/PERFORMANCE.md)
+**Android 3.0 alpha.5** 可从 [GitHub Releases](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.5) 下载 APK。原版小雪支持加速合成，沿用 [v1 音色包](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/download/v3.0.0-alpha.4/HER-Voice-v1.zip)。[使用说明](mobile/README.md) · [性能测试](mobile/PERFORMANCE.md)
 
 Flutter 客户端可直接连接兼容 Chat Completions 的 HTTPS 接口。支持动态光球、中文语音对话、原版小雪离线合成、系统或云端朗读、耳机接话（实验功能）、人格和记忆设置。语音识别依赖手机的系统服务。
 

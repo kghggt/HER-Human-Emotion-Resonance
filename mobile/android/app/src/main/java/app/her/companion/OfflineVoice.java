@@ -1,5 +1,6 @@
 package app.her.companion;
 
+import ai.onnxruntime.OrtException;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Intent;
@@ -10,6 +11,7 @@ import android.os.SystemClock;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
+import java.io.File;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +31,7 @@ final class OfflineVoice {
     private final AtomicLong generation = new AtomicLong();
     private MethodChannel.Result picking;
     private HerVoice model;
+    private boolean fastFailed;
     private volatile boolean closed;
 
     OfflineVoice(Activity activity, BinaryMessenger messenger) {
@@ -160,7 +163,13 @@ final class OfflineVoice {
         }
         if (cancelled.getAsBoolean())
             throw new CancellationException();
-        if (action.equals("benchmark"))
+        Map<?, ?> request = (Map<?, ?>) input;
+        boolean benchmark = action.equals("benchmark");
+        boolean wantFast = Boolean.TRUE.equals(request.get("fast"));
+        if (benchmark)
+            fastFailed = false;
+        boolean fast = wantFast && !fastFailed;
+        if (benchmark || (model != null && model.accelerated != fast))
             unload();
         long start = SystemClock.elapsedRealtime();
         if (model == null) {
@@ -170,20 +179,58 @@ final class OfflineVoice {
             if (info.lowMemory || info.availMem < info.threshold + 1024L * 1024 * 1024) {
                 throw new UserError("手机可用内存偏低，请关闭其他大型应用后重试");
             }
-            model = new HerVoice(pack.folder);
+            if (fast) {
+                try (InputStream asset = activity.getAssets().open(VoicePack.GRAPH)) {
+                    File graph = pack.prepareGraph(asset);
+                    if (cancelled.getAsBoolean())
+                        throw new CancellationException();
+                    model = new HerVoice(pack.folder, graph);
+                } catch (CancellationException e) {
+                    throw e;
+                } catch (Exception incompatible) {
+                    // Preserve offline use on devices that cannot load the optimized graph.
+                    fastFailed = true;
+                    unload();
+                }
+            }
+            if (model == null) {
+                if (cancelled.getAsBoolean())
+                    throw new CancellationException();
+                model = new HerVoice(pack.folder);
+            }
         }
         if (action.equals("warm"))
             return null;
-        if (action.equals("render"))
-            return model.synthesize((String) input, cancelled);
+        if (action.equals("render")) {
+            String text = (String) request.get("text");
+            try {
+                return model.synthesize(text, cancelled);
+            } catch (OrtException incompatible) {
+                if (!model.accelerated || cancelled.getAsBoolean())
+                    throw incompatible;
+                fastFailed = true;
+                unload();
+                model = new HerVoice(pack.folder);
+                return model.synthesize(text, cancelled);
+            }
+        }
 
         long loaded = SystemClock.elapsedRealtime();
+        HerVoice.Benchmark timing = new HerVoice.Benchmark();
         long elapsed = 0, first = 0, audio = 0, pss = 0;
         String[] phrases = {"你好，我是小雪。", "今天过得怎么样？", "如果你愿意，可以慢慢跟我说。",
                 "听到你的声音，我很开心。"};
         for (String phrase : phrases) {
             long before = SystemClock.elapsedRealtime();
-            byte[] wave = model.synthesize(phrase, cancelled);
+            byte[] wave;
+            try {
+                wave = model.synthesize(phrase, cancelled, timing);
+            } catch (OrtException incompatible) {
+                if (!model.accelerated)
+                    throw incompatible;
+                fastFailed = true;
+                throw new UserError("设备无法完成加速测速，请关闭加速合成后重试");
+            }
             long time = SystemClock.elapsedRealtime() - before;
             if (audio == 0)
                 first = time;
@@ -192,6 +239,10 @@ final class OfflineVoice {
             pss = Math.max(pss, Debug.getPss());
         }
         Map<String, Object> report = new HashMap<>();
+        report.put("fast", model.accelerated);
+        report.put("context", timing.contextNs / 1000000);
+        report.put("semantic", timing.semanticNs / 1000000);
+        report.put("vocoder", timing.vocoderNs / 1000000);
         report.put("device", Build.MODEL);
         report.put("ram", memory().totalMem / 1073741824.0);
         report.put("load", loaded - start);

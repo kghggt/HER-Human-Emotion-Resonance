@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'companion.dart';
 import 'memory.dart';
@@ -693,6 +694,7 @@ class _VoicesState extends State<_Voices> {
   Companion get m => widget.model;
   late Voice selected = m.voice;
   late bool headset = m.headsetMode;
+  late bool fast = m.fastVoice;
   final keyInput = TextEditingController();
   final otherKey = TextEditingController();
   late final url = TextEditingController(text: m.service?.url);
@@ -709,6 +711,7 @@ class _VoicesState extends State<_Voices> {
   String get keyValue =>
       selected == Voice.custom ? otherKey.text : keyInput.text;
   bool installed = false;
+  bool copied = false;
   String? working, report;
   bool get busy => m.previewing || working != null;
   bool get unavailable =>
@@ -761,7 +764,7 @@ class _VoicesState extends State<_Voices> {
     }
     setState(() => error = null);
     try {
-      await m.preview(selected, keyValue, provider: provider);
+      await m.preview(selected, keyValue, provider: provider, fast: fast);
     } catch (e) {
       if (mounted) {
         setState(
@@ -778,7 +781,13 @@ class _VoicesState extends State<_Voices> {
 
   void save() {
     try {
-      m.configureVoice(selected, keyValue, headset, provider: provider);
+      m.configureVoice(
+        selected,
+        keyValue,
+        headset,
+        provider: provider,
+        fast: fast,
+      );
       Navigator.pop(context);
     } on FormatException catch (e) {
       setState(() => error = e.message);
@@ -847,7 +856,23 @@ class _VoicesState extends State<_Voices> {
               ],
             ),
           ] else ...[
-            const Text('音色包已就绪。测速会重新加载模型，在本机合成四句中文，不播放、不上传。', style: small),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('加速合成', style: TextStyle(fontSize: 16)),
+              subtitle: const Text(
+                '使用已安装的音色包。关闭可切回原版推理，对比同样四句话的合成速度。',
+                style: small,
+              ),
+              value: fast,
+              onChanged:
+                  busy
+                      ? null
+                      : (value) => setState(() {
+                        fast = value;
+                        report = null;
+                      }),
+            ),
+            const Text('测速会重新加载模型，只在本机合成，不播放、不上传。', style: small),
             Wrap(
               spacing: 8,
               children: [
@@ -858,7 +883,8 @@ class _VoicesState extends State<_Voices> {
                           ? null
                           : () => run('正在测速', () async {
                             report = null;
-                            report = await m.local.benchmark();
+                            copied = false;
+                            report = await m.local.benchmark(fast: fast);
                           }),
                   label: const Text('本机测速'),
                 ),
@@ -892,7 +918,24 @@ class _VoicesState extends State<_Voices> {
                 ),
               ],
             ),
-            if (report != null) SelectableText(report!, style: small),
+            if (report != null) ...[
+              SelectableText(report!, style: small),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  onPressed: () async {
+                    try {
+                      await Clipboard.setData(ClipboardData(text: report!));
+                      if (mounted) setState(() => copied = true);
+                    } catch (_) {
+                      if (mounted) setState(() => error = '无法复制，请长按选择测速结果');
+                    }
+                  },
+                  label: Text(copied ? '已复制' : '复制结果'),
+                ),
+              ),
+            ],
           ],
           if (working != null) ...[
             const LinearProgressIndicator(),

@@ -1,12 +1,18 @@
-# HER 3.0 · Android 个人测试版 alpha.4
+# HER 3.0 · Android 个人测试版 alpha.5
 
 面向 Redmi K80 Ultra 的 ARM64 安装包，最低 Android 8.0。应用直接连接你选择的模型服务，开发用的云端机器关机后也能使用。安装包使用开发签名，仅供个人试用。
 
-当前包的 Android 版本号为 3.0.0，版本代码为 4。已使用上一版测试包的用户可直接覆盖安装，无需卸载。升级保留原有对话、人格、记忆和模型设置。新安装默认使用系统朗读，耳机接话和自动整理均关闭。
+当前包的 Android 版本号为 3.0.0，版本代码为 5。已使用上一版测试包的用户可直接覆盖安装，无需卸载。升级保留原有对话、人格、记忆和模型设置。新安装默认使用系统朗读，耳机接话和自动整理均关闭。
+
+## 从 Alpha 4 升级
+
+直接覆盖安装新版 APK。导入过原版音色的用户可以跳过下载和导入，原有音色包保持不变。不要卸载旧版。
+
+在「声音设置 → 原版 · 小雪」中，默认开启「加速合成」。可以点「本机测速」→「复制结果」，关掉加速再测一次，比较两组 RTF、首句时间和听感。开关即时影响测速与试听，点「保存声音」后才用于通话。若设备不支持加速计算图，应用会尝试原有的兼容模式。
 
 ## 先听原版小雪
 
-1. 从 [Alpha 4 发布页](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.4) 下载并安装 [ARM64 APK](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/download/v3.0.0-alpha.4/HER-3.0.0-alpha.4-arm64.apk)。手机请预留至少 1 GiB 存储空间。
+1. 从 [Alpha 5 发布页](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.5) 下载并安装 [ARM64 APK](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/download/v3.0.0-alpha.5/HER-3.0.0-alpha.5-arm64.apk)。手机请预留至少 1 GiB 存储空间。
 2. 在手机上下载 [HER-Voice-v1.zip](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/download/v3.0.0-alpha.4/HER-Voice-v1.zip)（约 384 MiB），保留 ZIP 格式。这个转换后的音色包公开提供，无需解锁码，任何人都能下载。
 3. 首页点声波图标，选择「原版 · 小雪」→「导入 ZIP」，在系统文件选择器中选择刚才下载的文件。应用在私有目录校验、安装约 521 MiB 的模型。成功后可以删除下载目录中的 ZIP。以后可在声音设置中单独移除已安装的音色包。
 4. 点「本机测速」，再点「试听」→「保存声音」。测速和试听无需配置聊天模型，也可在飞行模式下进行。详见[测速方法与已知限制](PERFORMANCE.md)。
@@ -63,7 +69,7 @@
 
 密钥、聊天和设置使用 Android Keystore 管理的密钥在本机加密保存。系统语音服务可能联网处理录音和朗读文本。应用没有跨设备同步。模型设置可移除密钥或清空本机全部数据。清除本地数据不会删除服务商已收到的内容。
 
-本版采用分句合成和系统语音识别。耳机接话依赖识别结果，尚未实现持续全双工音频或声学回声消除。离线音色优先支持普通话，英文可能略过，数字会逐位读，多音字、韵律和声音相似度需要实听。Alpha 4 尚待真机和实际付费服务验证。
+本版采用分句合成和系统语音识别。耳机接话依赖识别结果，尚未实现持续全双工音频或声学回声消除。离线音色优先支持普通话，英文可能略过，数字会逐位读，多音字、韵律和声音相似度需要实听。Alpha 5 加速模式的实际速度请在自己的手机上测量。
 
 ## 本地开发
 

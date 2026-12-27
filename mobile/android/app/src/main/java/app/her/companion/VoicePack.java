@@ -9,6 +9,9 @@ import java.util.zip.*;
 
 /** Only named and pinned model files can reach the native inference engine. */
 final class VoicePack {
+    private static final String FAST_HASH =
+            "21d085c4c1af8b519f1db967b768ea92b50118caaed0bd59d879bc3dd441bbc8";
+    static final String GRAPH = "her-v1-fast.onnx";
     private static final class Part {
         final String name;
         final long size;
@@ -54,8 +57,36 @@ final class VoicePack {
 
     private static void clear(File dir) throws IOException {
         // Never recurse or follow user-controlled paths.
+        Files.deleteIfExists(new File(dir, GRAPH).toPath());
+        Files.deleteIfExists(new File(dir, GRAPH + ".tmp").toPath());
         for (Part item : CONTENTS) Files.deleteIfExists(new File(dir, item.name).toPath());
         Files.deleteIfExists(dir.toPath());
+    }
+
+    // The APK supplies a small graph referencing byte ranges inside semantic.onnx.
+    // The ZIP importer never accepts this graph from user-selected files.
+    File prepareGraph(InputStream asset) throws Exception {
+        File target = new File(folder, GRAPH);
+        File tmp = new File(folder, GRAPH + ".tmp");
+        if (validGraph(target))
+            return target;
+        try {
+            Files.copy(asset, tmp.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            if (!validGraph(tmp))
+                throw new IOException("Invalid fast graph");
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+            return target;
+        } finally {
+            Files.deleteIfExists(tmp.toPath());
+        }
+    }
+
+    private static boolean validGraph(File graph) throws Exception {
+        if (!graph.isFile() || graph.length() > 1024 * 1024)
+            return false;
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(graph.toPath()));
+        return FAST_HASH.equals(hex(digest));
     }
 
     void remove() throws IOException {

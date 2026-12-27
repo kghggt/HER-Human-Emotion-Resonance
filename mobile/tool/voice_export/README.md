@@ -44,3 +44,17 @@ java -Xmx192m -cp "$out:$ORT_JAR" app.her.companion.VoiceCheck \
 ```
 
 检查程序会在临时目录验证拒绝无效文件、真实 ZIP 导入、推理、WAV 输出和取消，最后移除临时音色包。采样包含随机性，单句时长会有波动。
+
+## 更新 Alpha 5 加速图
+
+在 mobile 目录运行以下命令。脚本只处理固定摘要的 v1 语义模型。用 ONNX 1.16.2 生成后，需要检查文件摘要是否与 VoicePack.java 的 FAST_HASH 一致。
+
+```bash
+export FAST_GRAPH="$PWD/android/app/src/main/assets/her-v1-fast.onnx"
+python3 tool/voice_export/fast_graph.py "$MODEL_DIR/semantic.onnx" "$FAST_GRAPH"
+java -Xmx192m -Dher.graph="$FAST_GRAPH" -cp "$out:$ORT_JAR" app.her.companion.VoiceCheck \
+  "$VOICE_ZIP" '你好，我是小雪。' '今天过得怎么样？' \
+  '如果你愿意，可以慢慢跟我说。' '听到你的声音，我很开心。'
+```
+
+MODEL_DIR 指向 v1 音色包解压目录。加速图依赖同目录的原始 semantic.onnx。桌面检查程序会像应用一样把加速图放入解压后的私有临时目录。省略 -Dher.graph 即可用兼容模式执行相同测试。
