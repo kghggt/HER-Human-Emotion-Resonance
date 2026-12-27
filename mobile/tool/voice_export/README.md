@@ -11,11 +11,21 @@
 - `chinese-hubert-base` 和 `chinese-roberta-wwm-ext-large`，各含 config.json 和 pytorch_model.bin。后者还需 tokenizer.json。
 - 系统文件 `/usr/share/common-licenses/Apache-2.0`，用于生成 NOTICE。
 
-本次导出环境为 Python 3.9、torch 和 torchaudio 2.1.0、transformers 4.40.2、numpy 1.26.4、onnx 1.16.2、onnxruntime 1.19.2、einops 0.7.0 和 pypinyin 0.51.0。还需要满足仓库 desktop/GPT-SoVITS 的模型模块导入依赖。设置 REPO 为本仓库的绝对路径，在上述独立工作目录运行。
+本次导出环境为 Python 3.9、torch 和 torchaudio 2.1.0、transformers 4.40.2、numpy 1.26.4、onnx 1.16.2、onnxruntime 1.19.2、einops 0.7.0 和 pypinyin 0.51.0。还需要安装 GPT-SoVITS 模型模块的依赖。
+
+将 `REPO` 设为 Android 源码根目录的绝对路径，`WIN_REPO` 设为 [Windows 默认分支](https://github.com/kghggt/HER-Human-Emotion-Resonance)在本机的源码根目录。没有 Windows 源码时，可在独立工作目录运行以下命令获取。
+
+```bash
+git clone --depth 1 https://github.com/kghggt/HER-Human-Emotion-Resonance.git HER-Windows
+export WIN_REPO="$PWD/HER-Windows"
+```
+
+在放有权重和参考录音的独立工作目录中运行以下命令。
 
 ```bash
 set -eu
-export GSV="$REPO/desktop/GPT-SoVITS/GPT_SoVITS"
+export GSV="$WIN_REPO/desktop/GPT-SoVITS/GPT_SoVITS"
+test -f "$GSV/module/models_onnx.py"
 export PYTHONPATH="$GSV:$GSV/..:${PYTHONPATH:-}"
 tool="$REPO/mobile/tool/voice_export"
 mkdir -p model

@@ -1,6 +1,6 @@
 <div align="center">
 
-# HER · Human Emotion Resonance
+# HER · Android
 
 **和小雪说说今天的事。**
 
@@ -32,14 +32,14 @@ Android 8.0+　·　ARM64　·　[3.0 Alpha 5](https://github.com/kghggt/HER-Hum
 | 平台 | 版本 | 入口 |
 | --- | --- | --- |
 | Android | 3.0 Alpha 5 · 当前开发版本 | [下载与校验](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v3.0.0-alpha.5) · [手机使用指南](mobile/README.md) · [源码](mobile/) |
-| Windows | 2.0 · 历史桌面版 | [轻量版和完整分卷](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v2.0) · [安装、合并分卷与源码运行](desktop/README.md) |
+| Windows | 2.0 · 桌面版 | [轻量版和完整分卷](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v2.0) · [Windows 源码与使用指南](https://github.com/kghggt/HER-Human-Emotion-Resonance) |
 
 [全部发布](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases) · [更新记录](CHANGELOG.md) · [开发路线](ROADMAP.md)
 
 ## 参与开发
 
-移动端使用 Flutter 和 Android 原生语音组件，直接访问用户选择的模型服务。Windows 版及其 GPT-SoVITS 依赖保存在 `desktop/`。无需启动项目作者的开发环境。
+移动端使用 Flutter 和 Android 原生语音组件，直接访问用户选择的模型服务。开发和使用 Android 客户端无需启动 Windows 版。仅在重新导出音色包时需要[桌面端](https://github.com/kghggt/HER-Human-Emotion-Resonance)的 GPT-SoVITS 模型定义。
 
 [开发与发布](docs/development.md) · [代码结构](docs/architecture.md) · [语音性能](docs/performance.md) · [音色转换](mobile/tool/voice_export/README.md)
 
-本仓库的 HER 源码采用 [MIT 许可证](LICENSE)。第三方组件及模型保留各自的许可和权利声明，见 [GPT-SoVITS](desktop/GPT-SoVITS/LICENSE) 和音色包内的 `NOTICE.txt`。
+本仓库的 HER 源码采用 [MIT 许可证](LICENSE)。第三方组件及模型保留各自的许可和权利声明，见 [GPT-SoVITS](https://github.com/kghggt/HER-Human-Emotion-Resonance/blob/v3.0.0-alpha.5/GPT-SoVITS/LICENSE) 和音色包内的 `NOTICE.txt`。
