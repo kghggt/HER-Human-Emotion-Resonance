@@ -1,9 +1,9 @@
-name: Repository checks
+name: Windows checks
 on:
   push:
-    branches: [master, dev]
+    branches: ['**']
   pull_request:
-    branches: [master, dev]
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
@@ -11,22 +11,12 @@ permissions:
 
 jobs:
   check:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/dev' || !github.event.created
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    if: (github.base_ref || github.ref_name) == github.event.repository.default_branch
+    runs-on: windows-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Check internal links, desktop syntax and repository layout
-        run: python3 .github/scripts/check_layout.py
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
-        with:
-          channel: stable
-          flutter-version: '3.29.3'
-      - name: Check mobile client
-        working-directory: mobile
-        run: |
-          flutter pub get
-          flutter analyze --no-pub
-          flutter test --no-pub
+        run: python .github/scripts/check_layout.py

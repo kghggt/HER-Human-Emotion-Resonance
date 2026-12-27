@@ -7,8 +7,7 @@ from urllib.parse import unquote, urlsplit
 
 root = Path(__file__).resolve().parents[2]
 errors = []
-docs = [*root.glob("*.md"), *root.glob("docs/*.md"), root / "desktop/README.md",
-        *root.glob("mobile/*.md"), root / "mobile/tool/voice_export/README.md"]
+docs = [*root.glob("*.md"), *root.glob("docs/*.md"), root / "desktop/README.md"]
 for doc in docs:
     content = doc.read_text(encoding="utf-8")
     urls = re.findall(r'\]\(([^)\s]+)\)|<img\s+src="([^"]+)"', content)
@@ -23,17 +22,18 @@ for doc in docs:
 for relative in [
     "desktop/assistant.py", "desktop/.env.example", "desktop/GPT-SoVITS/api2.py",
     "desktop/GPT-SoVITS/GPT_SoVITS/module/models_onnx.py",
-    "mobile/pubspec.yaml", "mobile/lib/main.dart", "mobile/android/app/src/main/assets/her-v1-fast.onnx",
+    "desktop/requirements.txt", "desktop/start.bat", "desktop/start.ps1",
 ]:
     if not (root / relative).is_file():
         errors.append(f"Missing {relative}")
 
-for folder in ("desktop", "mobile/tool/voice_export"):
-    for source in (root / folder).glob("*.py"):
-        ast.parse(source.read_text(encoding="utf-8-sig"), filename=str(source))
+for source in (root / "desktop").glob("*.py"):
+    ast.parse(source.read_text(encoding="utf-8-sig"), filename=str(source))
 
 tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
 for name in filter(None, tracked):
+    if name.startswith("mobile/"):
+        errors.append(f"Source from the other platform: {name}")
     f = Path(name)
     if f.name in {".env", "key.properties"} or f.suffix.lower() in {
         ".apk", ".aab", ".jks", ".keystore", ".ckpt", ".pth", ".safetensors"

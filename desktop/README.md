@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [下载 Windows v2.0](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v2.0) · [v2.0 更新记录](../docs/changelogs/v2.0.md)
 
-这里保留 PyQt5 桌面客户端和原始 GPT-SoVITS 集成。当前开发以 [Android](../mobile/README.md) 为主。
+这里保留 PyQt5 桌面客户端和原始 GPT-SoVITS 集成。当前开发以 [Android](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/android) 为主。
 
 ## 使用已有安装包
 
