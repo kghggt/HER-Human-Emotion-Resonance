@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'companion.dart';
 import 'memory.dart';
 import 'orb.dart';
+import 'voice.dart';
 
 Future<bool> confirm(
   BuildContext context,
@@ -16,6 +17,7 @@ Future<bool> confirm(
         context: context,
         builder:
             (dialog) => AlertDialog(
+              scrollable: true,
               title: Text(title),
               content: Text(text),
               actions: [
@@ -303,8 +305,15 @@ Future<void> personas(BuildContext context, Companion m) async {
 
 Future<void> settings(BuildContext context, Companion m) =>
     sheet<void>(context, m, '模型设置', (_) => _Editor(m, kind: _Kind.model));
-Future<void> memory(BuildContext context, Companion m) =>
-    sheet<void>(context, m, '小雪的记忆', (_) => _Editor(m, kind: _Kind.notes));
+Future<void> voices(BuildContext context, Companion m) async {
+  await sheet<void>(context, m, '小雪的声音', (_) => _Voices(m));
+  m.stopPreview();
+}
+
+Future<void> memory(BuildContext context, Companion m) async {
+  await sheet<void>(context, m, '小雪的记忆', (_) => _Editor(m, kind: _Kind.notes));
+  m.cancelReview();
+}
 
 enum _Kind { model, persona, notes }
 
@@ -620,6 +629,43 @@ class _Memories extends StatelessWidget {
             color: Colors.white70,
           ),
         ),
+        if (book.mode != MemoryMode.off) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            icon: Icon(
+              m.reviewing ? Icons.stop_rounded : Icons.auto_awesome_outlined,
+              size: 18,
+            ),
+            label: Text(m.reviewing ? '停止整理' : 'AI 整理近期对话'),
+            onPressed:
+                m.reviewing
+                    ? m.cancelReview
+                    : m.busy ||
+                        m.reviewInputs.isEmpty ||
+                        book.pending.length >= MemoryBook.limit
+                    ? null
+                    : () async {
+                      final sources = m.reviewInputs;
+                      final yes = await confirm(
+                        context,
+                        '整理近期对话？',
+                        '将以下 ${sources.length} 条原话发送至 ${Uri.parse(m.base).host}，额外调用一次当前模型，可能产生费用。结果需要逐条确认。\n\n${sources.join('\n\n')}',
+                        '开始整理',
+                      );
+                      if (yes && context.mounted) await m.reviewMemories();
+                    },
+          ),
+          Text(
+            m.reviewMessage.isNotEmpty
+                ? m.reviewMessage
+                : '从最近 6 轮里挑选习惯、计划和近况。点击后先预览原话，确认才会调用模型。',
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.white70,
+              height: 1.5,
+            ),
+          ),
+        ],
         if (book.pending.isNotEmpty) ...[
           section('待确认 · ${book.pending.length}'),
           if (book.pending.any((item) => !book.canSave(item)))
@@ -630,6 +676,182 @@ class _Memories extends StatelessWidget {
           section('已保存 · ${book.saved.length} / ${MemoryBook.limit}'),
           for (final fact in book.saved) row(fact),
         ],
+      ],
+    );
+  }
+}
+
+class _Voices extends StatefulWidget {
+  const _Voices(this.model);
+  final Companion model;
+
+  @override
+  State<_Voices> createState() => _VoicesState();
+}
+
+class _VoicesState extends State<_Voices> {
+  Companion get m => widget.model;
+  late Voice selected = m.voice;
+  late bool headset = m.headsetMode;
+  final keyInput = TextEditingController();
+  String? error;
+
+  @override
+  void dispose() {
+    keyInput.dispose();
+    super.dispose();
+  }
+
+  Future<void> preview() async {
+    if (m.previewing) {
+      m.stopPreview();
+      return;
+    }
+    setState(() => error = null);
+    try {
+      await m.preview(selected, keyInput.text);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () =>
+              error = switch (e) {
+                FormatException e => e.message,
+                VoiceError e => e.message,
+                _ => '试听失败，请检查中文语音服务或网络。',
+              },
+        );
+      }
+    }
+  }
+
+  void save() {
+    try {
+      m.configureVoice(selected, keyInput.text, headset);
+      Navigator.pop(context);
+    } on FormatException catch (e) {
+      setState(() => error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cloud = selected != Voice.system;
+    const small = TextStyle(color: Colors.white70, height: 1.55, fontSize: 13);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('朗读音色', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final voice in Voice.values)
+              ChoiceChip(
+                showCheckmark: false,
+                label: Text(voice.label),
+                selected: selected == voice,
+                onSelected:
+                    m.previewing
+                        ? null
+                        : (_) => setState(() {
+                          selected = voice;
+                          error = null;
+                        }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (cloud) ...[
+          const Text(
+            '硅基流动 · CosyVoice2',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '试听和通话会将待朗读的文字发送到 api.siliconflow.cn，可能产生费用。请单独填写语音密钥。合成失败时通话会切回系统朗读。',
+            style: small,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: keyInput,
+            enabled: !m.previewing,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            decoration: InputDecoration(
+              labelText: '硅基流动 API Key',
+              hintText: m.hasVoiceKey ? '已保存，留空沿用' : '仅用于语音合成',
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+            ),
+          ),
+        ] else
+          const Text('使用手机的中文语音服务，部分系统引擎可能联网。', style: small),
+        const SizedBox(height: 8),
+        if (m.hasVoiceKey)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed:
+                  m.previewing
+                      ? null
+                      : () async {
+                        if (await confirm(
+                              context,
+                              '移除语音密钥？',
+                              '通话将切回系统朗读，聊天模型的密钥保持不变。',
+                              '移除',
+                            ) &&
+                            mounted) {
+                          m.forgetVoiceKey();
+                          setState(() {
+                            keyInput.clear();
+                            selected = Voice.system;
+                            error = null;
+                          });
+                        }
+                      },
+              child: const Text('移除语音密钥'),
+            ),
+          ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          value: headset,
+          onChanged: (value) => setState(() => headset = value),
+          title: const Text('耳机接话 · 实验功能', style: TextStyle(fontSize: 16)),
+          subtitle: const Text(
+            '连接耳机后，朗读时也使用麦克风。识别到你说话就停止回复。仅在佩戴耳机时开启，避免外放回声。',
+            style: small,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+                icon: Icon(
+                  m.previewing ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                ),
+                onPressed: preview,
+                label: Text(m.previewing ? '停止' : '试听'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(onPressed: save, child: const Text('保存声音')),
+            ),
+          ],
+        ),
       ],
     );
   }

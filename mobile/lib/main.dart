@@ -9,6 +9,7 @@ import 'companion.dart';
 import 'orb.dart';
 import 'panels.dart';
 import 'thread.dart';
+import 'voice.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -94,10 +95,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if ((state == AppLifecycleState.paused ||
-            state == AppLifecycleState.detached) &&
-        m.call) {
-      m.end();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (m.call) m.end();
+      m.stopPreview();
     }
   }
 
@@ -125,7 +126,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final yes = await confirm(
       context,
       '和小雪通话',
-      '使用手机的语音识别和中文朗读服务。系统服务可能联网处理声音和回复，识别文字和上下文会发送到 ${Uri.parse(m.base).host}。通话期间可以轻触光球打断。',
+      [
+        '系统语音服务可能联网处理声音和朗读文本。识别文字和上下文会发送到 ${Uri.parse(m.base).host}。',
+        if (m.voice != Voice.system) '回复会送至硅基流动合成语音，可能产生费用。失败时改用系统朗读。',
+        if (m.headsetMode) '已开启耳机接话。连接耳机后，小雪说话时也会使用麦克风和系统识别服务。',
+        '小雪回复时轻触光球即可接话。',
+      ].join('\n\n'),
       '开始通话',
     );
     if (yes && mounted) unawaited(m.startCall());
@@ -138,6 +144,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
     if (m.phase == Phase.paused) {
       m.startCall();
+    } else if (m.busy) {
+      m.takeTurn();
     } else {
       m.interrupt();
     }
@@ -147,6 +155,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
       const HerMark(),
+      const Spacer(),
+      IconButton(
+        tooltip: '声音设置',
+        icon: Icon(Icons.graphic_eq_rounded, color: c.accent),
+        onPressed: m.call || m.busy ? null : () => voices(context, m),
+      ),
+      const SizedBox(width: 4),
       OutlinedButton(
         style: OutlinedButton.styleFrom(
           backgroundColor: Colors.white.withValues(alpha: .03),
@@ -259,7 +274,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ),
           if (m.call && m.phase != Phase.paused) ...[
             const SizedBox(height: 10),
-            Text('轻触光球打断', style: TextStyle(color: c.muted, fontSize: 13)),
+            Text(
+              m.phase == Phase.listening
+                  ? '轻触光球暂停'
+                  : m.monitoring
+                  ? '耳机接话中 · 可以直接说话'
+                  : '轻触光球接话',
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+          ],
+          if (m.voiceNotice.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              m.voiceNotice,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.accent, fontSize: 12),
+            ),
           ],
         ],
       ),

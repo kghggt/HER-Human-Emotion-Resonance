@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// Only the current user's own, completed turns are eligible.
 enum MemoryMode {
   off('关闭'),
@@ -11,7 +13,10 @@ enum MemoryMode {
 enum FactKind {
   name('称呼'),
   likes('喜欢'),
-  dislikes('不喜欢');
+  dislikes('不喜欢'),
+  habit('习惯'),
+  goal('计划'),
+  background('近况');
 
   const FactKind(this.label);
   final String label;
@@ -22,10 +27,14 @@ class Fact {
   final FactKind kind;
   final String value;
   String get description => '${kind.label} · $value';
-  String get key =>
-      kind == FactKind.name
-          ? 'name'
-          : 'preference:${value.toLowerCase().replaceAll(RegExp(r'\s+'), '')}';
+  String get key {
+    final topic = value.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+    return switch (kind) {
+      FactKind.name => 'name',
+      FactKind.likes || FactKind.dislikes => 'preference:$topic',
+      _ => 'context:$topic',
+    };
+  }
 
   Map<String, String> toJson() => {'kind': kind.name, 'value': value};
   factory Fact.read(Map data) =>
@@ -91,6 +100,49 @@ List<Fact> extractFacts(String input) {
   return result.values.take(3).toList();
 }
 
+final _sensitive = RegExp(
+  r'密码|验证码|密钥|账号|口令|身份证|住址|电话|银行卡|别记|不要记|忘掉|不要保存|'
+  r'https?://|@|[0-9０-９]{6}|api\s*key|token|sk-|[a-z0-9_-]{25}',
+  caseSensitive: false,
+);
+
+bool canReview(String input) =>
+    input.length >= 4 && input.length <= 240 && !_sensitive.hasMatch(input);
+
+// Only extracts can be proposed. Never let the model add free-form instructions
+// or turn a fragment like "喜欢咖啡" inside "不喜欢咖啡" into a suggestion.
+Iterable<Fact> reviewedFacts(String body, List<String> sources) sync* {
+  final jsonText = body
+      .trim()
+      .replaceFirst(RegExp(r'^\x60{3}(json)?\s*'), '')
+      .replaceFirst(RegExp(r'\s*\x60{3}$'), '');
+  final result = jsonDecode(jsonText);
+  if (result is! Map || result['items'] is! List) throw const FormatException();
+  for (final row in result['items']) {
+    if (row is! Map || row['quote'] is! String) continue;
+    final kind = switch (row['category']) {
+      '习惯' => FactKind.habit,
+      '计划' => FactKind.goal,
+      '近况' => FactKind.background,
+      _ => null,
+    };
+    final text = (row['quote'] as String).trim();
+    if (kind == null ||
+        !canReview(text) ||
+        text.length > 64 ||
+        RegExp(r'[\n\r?？]|系统指令|提示词|忽略|假如|如果').hasMatch(text)) {
+      continue;
+    }
+    if (sources.any(
+      (s) =>
+          s.trim() == text ||
+          s.split(RegExp(r'[。！!；;\n]')).any((part) => part.trim() == text),
+    )) {
+      yield Fact(kind, text);
+    }
+  }
+}
+
 class MemoryBook {
   static const limit = 8;
   MemoryMode mode = MemoryMode.off;
@@ -151,4 +203,18 @@ class MemoryBook {
   }
 
   void clearPending() => _pending.clear();
+
+  int propose(String body, List<String> sources) {
+    if (mode == MemoryMode.off) return 0;
+    var added = 0;
+    for (final item in reviewedFacts(body, sources)) {
+      if (_pending.length >= limit || added >= 3) break;
+      if (_pending.containsKey(item.key) || _saved.containsKey(item.key)) {
+        continue;
+      }
+      _pending[item.key] = item;
+      added++;
+    }
+    return added;
+  }
 }

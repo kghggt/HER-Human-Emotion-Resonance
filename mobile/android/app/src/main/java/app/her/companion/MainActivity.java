@@ -3,6 +3,11 @@ package app.her.companion;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.media.MediaDataSource;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -25,6 +30,8 @@ public final class MainActivity extends FlutterActivity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private SpeechRecognizer listener;
     private TextToSpeech tts;
+    private MediaPlayer player;
+    private AudioDeviceCallback routeGuard;
     private boolean initialized;
     private boolean permissionPending;
     private MethodChannel.Result recording, playing;
@@ -52,9 +59,17 @@ public final class MainActivity extends FlutterActivity {
                         });
                         break;
                     case "listen":
-                        stopAudio();
+                    case "monitor":
+                        boolean monitor = call.method.equals("monitor");
+                        if (monitor && !hasHeadphones()) {
+                            result.error("headphones", "未连接耳机", null);
+                            break;
+                        }
+                        if (monitor) finishListening(null, null);
+                        else stopAudio();
                         recordingId = (Integer) call.arguments;
                         recording = result;
+                        if (monitor) guardHeadphones();
                         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             listen();
                         } else if (!permissionPending) {
@@ -63,10 +78,16 @@ public final class MainActivity extends FlutterActivity {
                         }
                         break;
                     case "speak":
-                        stopAudio();
+                        stopPlayback();
                         playing = result;
                         play((String) call.arguments);
                         break;
+                    case "play":
+                        stopPlayback();
+                        playing = result;
+                        playMp3((byte[]) call.arguments);
+                        break;
+                    case "stopPlayback": stopPlayback(); result.success(null); break;
                     case "stop": stopAudio(); result.success(null); break;
                     default: result.notImplemented();
                 }
@@ -80,6 +101,31 @@ public final class MainActivity extends FlutterActivity {
         if (recording == null) return;
         if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) listen();
         else finishListening(null, "permission");
+    }
+
+    private boolean hasHeadphones() {
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (audio == null) return false;
+        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            switch (device.getType()) {
+                case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                case AudioDeviceInfo.TYPE_USB_HEADSET:
+                case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private void guardHeadphones() {
+        routeGuard = new AudioDeviceCallback() {
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) {
+                if (routeGuard == this && !hasHeadphones()) finishListening(null, null);
+            }
+        };
+        getSystemService(AudioManager.class).registerAudioDeviceCallback(routeGuard, null);
     }
 
     private void listen() {
@@ -129,6 +175,10 @@ public final class MainActivity extends FlutterActivity {
     }
 
     private void finishListening(String text, String error) {
+        if (routeGuard != null) {
+            getSystemService(AudioManager.class).unregisterAudioDeviceCallback(routeGuard);
+            routeGuard = null;
+        }
         SpeechRecognizer old = listener;
         listener = null;
         if (old != null) old.destroy();
@@ -137,6 +187,37 @@ public final class MainActivity extends FlutterActivity {
         if (cb == null) return;
         if (error == null) cb.success(text);
         else cb.error(error, error, null);
+    }
+
+    // Keep generated speech in memory. No temporary recordings on shared storage.
+    private void playMp3(byte[] bytes) {
+        String id = Long.toString(++sequence);
+        utteranceId = id;
+        try {
+            player = new MediaPlayer();
+            player.setDataSource(new MediaDataSource() {
+                @Override public long getSize() { return bytes.length; }
+                @Override public int readAt(long position, byte[] out, int offset, int size) {
+                    if (size == 0) return 0;
+                    if (position < 0 || position >= bytes.length) return -1;
+                    int count = Math.min(size, bytes.length - (int) position);
+                    System.arraycopy(bytes, (int) position, out, offset, count);
+                    return count;
+                }
+                @Override public void close() {}
+            });
+            player.setOnPreparedListener(mp -> {
+                if (mp != player || !id.equals(utteranceId)) return;
+                try { mp.start(); }
+                catch (RuntimeException e) { finishSpeaking(id, true); }
+            });
+            player.setOnCompletionListener(mp -> finishSpeaking(id, false));
+            player.setOnErrorListener((mp, what, extra) -> {
+                finishSpeaking(id, true);
+                return true;
+            });
+            player.prepareAsync();
+        } catch (Exception e) { finishSpeaking(id, true); }
     }
 
     private void play(String text) {
@@ -173,6 +254,7 @@ public final class MainActivity extends FlutterActivity {
             MethodChannel.Result cb = playing;
             playing = null;
             utteranceId = null;
+            if (player != null) { player.release(); player = null; }
             if (failed) cb.error("tts", "无法朗读", null);
             else cb.success(null);
         });
@@ -180,7 +262,12 @@ public final class MainActivity extends FlutterActivity {
 
     private void stopAudio() {
         finishListening(null, null);
+        stopPlayback();
+    }
+
+    private void stopPlayback() {
         utteranceId = null;
+        if (player != null) { player.release(); player = null; }
         if (tts != null) tts.stop();
         if (playing != null) { playing.success(null); playing = null; }
     }
