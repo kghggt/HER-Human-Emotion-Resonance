@@ -4,7 +4,7 @@
 
 ## 仓库整理
 
-[Windows](https://github.com/kghggt/HER-Human-Emotion-Resonance) 在默认分支的 `desktop/` 目录开发，[Android](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/android) 在 `android` 分支的 `mobile/` 目录开发。安装包、音色包和校验文件统一从 [Releases](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases) 下载。已发布的客户端版本不变。
+[Windows](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/win) 在默认分支 `win` 的 `desktop/` 目录开发，[Android](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/android) 在 `android` 分支的 `mobile/` 目录开发。安装包、音色包和校验文件统一从 [Releases](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases) 下载。已发布的客户端版本不变。
 
 ## Android 3.0
 

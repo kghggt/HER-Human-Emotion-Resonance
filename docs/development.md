@@ -4,7 +4,7 @@
 
 ## 源码目录
 
-默认分支用于 Windows 开发。启动程序、设置和语音服务都在 `desktop/` 下。需要同时维护手机端时，可以在同一父目录下单独检出 [Android 分支](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/android)。
+默认分支 `win` 用于 Windows 开发。启动程序、设置和语音服务都在 `desktop/` 下。需要同时维护手机端时，可以在同一父目录下单独检出 [Android 分支](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/android)。
 
 ```powershell
 git clone --single-branch https://github.com/kghggt/HER-Human-Emotion-Resonance.git HER-Windows
