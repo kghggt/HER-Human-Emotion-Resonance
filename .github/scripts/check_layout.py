@@ -20,8 +20,10 @@ for doc in docs:
             errors.append(f"{doc.relative_to(root)} links to missing file {url.path}")
 
 for relative in [
-    "desktop/assistant.py", "desktop/.env.example", "desktop/GPT-SoVITS/api2.py",
+    "desktop/assistant.py", "desktop/.env.example", "desktop/GPT-SoVITS/api_v2.py",
     "desktop/GPT-SoVITS/GPT_SoVITS/module/models_onnx.py",
+    "desktop/live2d/companion/body.png", "desktop/live2d/companion/face.png",
+    "desktop/memory.py", "desktop/pet_window.py",
     "desktop/requirements.txt", "desktop/start.bat", "desktop/start.ps1",
 ]:
     if not (root / relative).is_file():

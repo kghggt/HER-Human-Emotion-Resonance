@@ -1,57 +1,104 @@
 """
-assistant.py — AI 伴侣聊天助手（入口）
+assistant.py — HER 入口
 """
-import os
+from __future__ import annotations
+
+import logging
 import sys
 import threading
-import logging
+from logging.handlers import RotatingFileHandler
 
 from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QColor, QFont, QFontDatabase, QPalette
 from PyQt5.QtWidgets import QApplication
-from PyQt5.QtGui import QFontDatabase, QFont
 
-from config import ENV_FILE, cfg
+from config import LOG_FILE, VERSION, cfg, is_unconfigured_api_key
 from chat_window import ChatWindow
-from tts_service import stop_tts_service
+from pet_window import CompanionPet
+from tts_service import interrupt_playback, stop_tts_service
 from settings_dialog import SettingsDialog
 
-# ─── 日志 ────────────────────────────────────────────────────────────────────
-logging.basicConfig(
-    filename="assistant.log",
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    encoding="utf-8",
-)
-logging.info("Assistant started")
 
-# ─── 入口 ──────────────────────────────────────────────────────────────────────
+def setup_logging() -> None:
+    formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    root.handlers.clear()
+    try:
+        file_handler = RotatingFileHandler(
+            LOG_FILE, maxBytes=1_000_000, backupCount=2, encoding="utf-8"
+        )
+    except OSError:
+        file_handler = logging.StreamHandler()
+    file_handler.setFormatter(formatter)
+    root.addHandler(file_handler)
+    logging.getLogger("openai").setLevel(logging.WARNING)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+def apply_palette(app: QApplication) -> None:
+    palette = QPalette()
+    palette.setColor(QPalette.Window, QColor("#100E16"))
+    palette.setColor(QPalette.WindowText, QColor("#F6F1EA"))
+    palette.setColor(QPalette.Base, QColor("#1A1722"))
+    palette.setColor(QPalette.AlternateBase, QColor("#14121A"))
+    palette.setColor(QPalette.Text, QColor("#F6F1EA"))
+    palette.setColor(QPalette.Button, QColor("#221E2A"))
+    palette.setColor(QPalette.ButtonText, QColor("#F6F1EA"))
+    palette.setColor(QPalette.Highlight, QColor("#7C6AD6"))
+    palette.setColor(QPalette.HighlightedText, QColor("#FFFFFF"))
+    palette.setColor(QPalette.ToolTipBase, QColor("#1C1824"))
+    palette.setColor(QPalette.ToolTipText, QColor("#F6F1EA"))
+    app.setPalette(palette)
+
+
+def ensure_api_key() -> None:
+    if not is_unconfigured_api_key(cfg.DEEPSEEK_API_KEY):
+        return
+    cfg.create_default_env()
+    dialog = SettingsDialog()
+    if not dialog.exec_():
+        raise SystemExit(0)
+    if is_unconfigured_api_key(cfg.DEEPSEEK_API_KEY):
+        raise SystemExit(0)
+
+
 if __name__ == "__main__":
-    # 高 DPI 缩放 — 必须在 QApplication 创建前设置
+    setup_logging()
+    logging.info("HER %s started", VERSION)
+
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+    if hasattr(Qt, "HighDpiScaleFactorRoundingPolicy"):
+        QApplication.setHighDpiScaleFactorRoundingPolicy(
+            Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+        )
 
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    apply_palette(app)
 
-    # 全局字体：优先 "Microsoft YaHei UI"，回退到 "Segoe UI"
     preferred = ["Microsoft YaHei UI", "Segoe UI", "PingFang SC"]
     families = QFontDatabase().families()
-    chosen = next((f for f in preferred if f in families), "")
+    chosen = next((family for family in preferred if family in families), "")
     if chosen:
         app.setFont(QFont(chosen, 10))
 
-    # 首次启动：无 .env 或 API Key 为空时自动弹出设置
-    if not os.path.exists(ENV_FILE) or not cfg.DEEPSEEK_API_KEY:
-        cfg.create_default_env()
-        dlg = SettingsDialog()
-        if not dlg.exec_():
-            sys.exit(0)
+    ensure_api_key()
 
-    # 先显示窗口，后台异步启动 TTS
-    win = ChatWindow()
-    win.show()
-    threading.Thread(target=win.init_tts, daemon=True).start()
+    window = ChatWindow()
+    pet = CompanionPet()
+    pet.bind_chat(window)
+    window.bind_pet(pet)
+    window.show()
+    if pet._pix:
+        pet.place_beside(window)
+        pet.show()
+    threading.Thread(target=window.init_tts, daemon=True).start()
 
-    ret = app.exec_()
+    code = app.exec_()
+    interrupt_playback()
     stop_tts_service()
-    sys.exit(ret)
+    logging.info("HER stopped")
+    sys.exit(code)

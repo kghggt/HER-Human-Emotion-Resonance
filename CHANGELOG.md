@@ -20,5 +20,6 @@
 
 | 版本 | 主要变化 |
 | --- | --- |
+| [v2.6.0](docs/changelogs/v2.6.md) | 流式回复与按句朗读、日语语音、长期记忆和桌面半身形象（含 [v2.1](docs/changelogs/v2.1.md)～[v2.5](docs/changelogs/v2.5.md)）。源码在 `desktop/`，安装包目前仍为 v2.0。 |
 | [v2.0](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v2.0) | 桌面界面重构、语音过滤、高 DPI 支持和模块拆分。[完整记录](docs/changelogs/v2.0.md) |
 | [v1.0](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v1.0) | 首次提供聊天、配置和 GPT-SoVITS 本地语音能力。[完整记录](docs/changelogs/v1.0.md) |

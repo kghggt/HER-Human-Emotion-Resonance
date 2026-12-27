@@ -1,39 +1,76 @@
-# HER 2.0 · Windows 桌面版
+# ✨ HER — Human Emotion Resonance (v2.6)
 
-[项目首页](../README.md) · [下载 Windows v2.0](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v2.0) · [v2.0 更新记录](../docs/changelogs/v2.0.md)
+[项目首页](../README.md) · [Android 版](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/android) · [所有发布](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases)
 
-这里保留 PyQt5 桌面客户端和原始 GPT-SoVITS 集成。当前开发以 [Android](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/android) 为主。
+[![License](https://img.shields.io/github/license/kghggt/HER-Human-Emotion-Resonance?color=blue)](../LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078d7.svg)](README.md)
 
-## 使用已有安装包
+**HER (Human Emotion Resonance)** 是一款基于 PyQt5 与本地嵌入式 **GPT-SoVITS 语音引擎** 构建的 **AI 情感伴侣聊天桌面应用**。后台搭载 **DeepSeek-V3** 大语言模型，带给你兼具视觉、文字与声音的沉浸式伴侣陪伴体验。
 
-| 下载内容 | 用途 |
-| --- | --- |
-| [AI._v2.0_lite.zip](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/download/v2.0/AI._v2.0_lite.zip) | 仅文字聊天。解压后运行 `AI_Companion.exe`。 |
-| [完整分卷](https://github.com/kghggt/HER-Human-Emotion-Resonance/releases/tag/v2.0) | 含 Windows 语音运行时和权重。需要同一版本的四个分卷。 |
+## 当前版本 v2.6
 
-在发布页下载 `AI._v2.0_full.zip.aa` 到 `.ad` 四个文件，放在同一目录。打开该目录的 PowerShell，按 GitHub 附件名合并，确认生成了完整的 ZIP 再解压。
+聊天窗旁边会多一个可拖动的半身形象。她会眨眼、看向鼠标、轻轻晃头，说话时张嘴。详见 [**HER v2.6.0**](../docs/changelogs/v2.6.md)。
+
+> 当前 `win` 分支源码为 **v2.6.0**。Releases 中 Windows 安装包目前对应 v2.0；从源码运行即可体验 v2.6 的全部功能。
+
+## 下载与使用（v2.0 安装包）
+
+| 版本 | 包含内容 | 适用场景 | 文件大小 |
+|---|---|---|---|
+| **轻量版** (`AI._v2.0_lite.zip`) | 纯文字聊天，即开即用 | 适合仅需文本聊天的轻度体验 | ~100 MB |
+| **完整版** (`AI._v2.0_full.*.zip`) | 包含 GPT-SoVITS 独立本地语音运行环境与模型权重 | **完整体验**，支持极致的本地真人声线合成 | ~4.8 GB |
+
+完整版因体积较大采用分卷压缩，解压前请在分卷所在目录下打开 **PowerShell** 运行以下命令进行合并：
 
 ```powershell
-cmd /c "copy /b AI._v2.0_full.zip.aa+AI._v2.0_full.zip.ab+AI._v2.0_full.zip.ac+AI._v2.0_full.zip.ad AI._v2.0_full.zip"
+cmd /c "copy /b AI._v2.0_full.zip.aa + AI._v2.0_full.zip.ab + AI._v2.0_full.zip.ac + AI._v2.0_full.zip.ad AI._v2.0_full.zip"
 ```
 
-第一次启动会打开设置窗口。填入自己的 API 地址、模型 ID 和密钥。模型请求可能收费。
+## 版本更新日志 (Changelogs)
 
-## 从源码运行
+* 🚀 [**HER v2.6.0**](../docs/changelogs/v2.6.md) — 桌面半身形象：眨眼、视线、张嘴（2026-09-27）
+* 🚀 [**HER v2.5.0**](../docs/changelogs/v2.5.md) — 跨轮数保留的少量记忆（2026-09-27）
+* 🚀 [**HER v2.4.0**](../docs/changelogs/v2.4.md) — 聊天界面重做（2026-09-27）
+* 🚀 [**HER v2.3.0**](../docs/changelogs/v2.3.md) — 中文对话，语音说对应的日语（2026-09-27）
+* 🚀 [**HER v2.2.0**](../docs/changelogs/v2.2.md) — 本地 TTS 从 GPT-SoVITS v1 换成 v2（2026-09-27）
+* 🚀 [**HER v2.1.0**](../docs/changelogs/v2.1.md) — 流式回复、按句语音、对话存档、配置与线程修正（2026-09-27）
+* 🚀 [**HER v2.0.0**](../docs/changelogs/v2.0.md) — 模块化重构、极光发光暗黑 UI、智能 TTS 括号动作过滤、高 DPI 支持（2026-05-25）
+* 📝 [**HER v1.0.0**](../docs/changelogs/v1.0.md) — 首发版文字聊天伴侣、GPT-SoVITS 本地语音合成基础框架（2026-05-18）
 
-在 Windows 上使用 Python 3.10 或更高版本。在仓库根目录下打开 PowerShell。
+## ⚡ 快速开始 (开发模式)
 
-```powershell
-Set-Location desktop
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe assistant.py
+### 1. 安装依赖
+
+确保本地 Python 环境为 3.10+，在 `desktop/` 目录下执行：
+
+```bash
+pip install -r requirements.txt
 ```
 
-也可以在配置好依赖的环境下使用 `start.bat` 或 `start.ps1`。本地设置保存在应用目录的 `.env`，请勿提交。已有旧版开发环境时，将自己的本地配置和参考音频放在 `desktop/` 下，保留与启动程序相同的相对位置。
+### 2. 启动应用
 
-## 本地语音
+* **Windows 脚本快捷启动**：双击运行 `start.bat` 或 `start.ps1`
+* **命令行启动**：
 
-`tts_service.py` 从同级的 `GPT-SoVITS/` 查找 `runtime/python.exe` 和 `api2.py`。源码不包含完整运行时、模型权重或参考录音。需要原版语音时使用上面的 Windows 完整分卷。移动端音色包是单独转换的 ONNX 模型，不能替代此处的 Windows 运行时。
+```bash
+python assistant.py
+```
 
-[GPT-SoVITS 说明](GPT-SoVITS/README.md) · [第三方许可](GPT-SoVITS/LICENSE) · [HER 许可](../LICENSE)
+### 3. 配置
+
+首次启动将自动弹出**配置面板**。你只需要填写由 SiliconFlow 等平台提供的 **DeepSeek-V3 API Key** 即可开启对话。
+
+### 4. 本地语音
+
+`tts_service.py` 从同级的 `GPT-SoVITS/` 查找 `runtime/python.exe` 和 `api_v2.py`，并读取 v2ProPlus 的 SoVITS / GPT 权重与参考音频。源码不包含运行时、模型权重或参考录音；需要原版语音时请使用 Windows 完整版安装包，或参考 [GPT-SoVITS 说明](GPT-SoVITS/README.md) 自行准备。找不到语音环境时会自动退回纯文字模式。
+
+## 🛠️ 技术栈
+
+* **LLM**: DeepSeek-V3 (via SiliconFlow / OpenAI 兼容 API)
+* **TTS**: GPT-SoVITS v2ProPlus (本地子进程 `api_v2.py`，默认端口 `9880`)
+* **GUI Framework**: PyQt5 (Fusion Style + Custom Stylesheet)
+* **Packaging**: PyInstaller
+
+## 📜 许可证
+
+本项目基于 [MIT License](../LICENSE) 许可开源。第三方组件和模型适用各自的许可，参见 [GPT-SoVITS](GPT-SoVITS/LICENSE)。

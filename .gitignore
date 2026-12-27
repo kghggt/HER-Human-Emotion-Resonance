@@ -21,17 +21,33 @@ venv/
 *.ckpt
 *.safetensors
 /desktop/GPT-SoVITS/GPT_weights/
+/desktop/GPT-SoVITS/GPT_weights*/
 /desktop/GPT-SoVITS/SoVITS_weights/
+/desktop/GPT-SoVITS/SoVITS_weights*/
 /desktop/GPT-SoVITS/Voice/
 /desktop/GPT-SoVITS/output/
 /desktop/GPT-SoVITS/runtime/
 /desktop/GPT-SoVITS/pretrained_models/
+/desktop/GPT-SoVITS/GPT_SoVITS/pretrained_models/
 /desktop/GPT-SoVITS/ffmpeg.exe
 /desktop/GPT-SoVITS/ffprobe.exe
 /desktop/GPT-SoVITS/logs/
 /desktop/GPT-SoVITS/TEMP/
 /desktop/GPT-SoVITS/gweight.txt
 /desktop/GPT-SoVITS/sweight.txt
+/desktop/GPT-SoVITS/GPT_SoVITS/configs/tts_infer.her.yaml
+/desktop/GPT-SoVITS/GPT_SoVITS/configs/tts_infer.yaml
+/desktop/GPT-SoVITS/GPT_SoVITS/configs/s1longer-v2.yaml
+/desktop/GPT-SoVITS/GPT_SoVITS/text/G2PWModel/
+/desktop/GPT-SoVITS/GPT_SoVITS/text/G2PWModel_1.1/
+/desktop/GPT-SoVITS/GPT_SoVITS/text/G2PWModel_1.1.zip
+
+# HER desktop local data
+/desktop/chat_history.json*
+/desktop/memory.json*
+/desktop/models_tts/
+/desktop/live2d/companion/*.psd
+/Gemini_Generated_Image_.png
 
 # Build products and distributable files
 build/

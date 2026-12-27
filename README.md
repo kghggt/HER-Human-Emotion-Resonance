@@ -21,7 +21,7 @@
 
 ## 开发 Windows 版
 
-默认分支 `win` 维护 Windows 客户端。使用 Python 3.10 或更高版本，在 Windows PowerShell 中运行以下命令。
+默认分支 `win` 维护 Windows 客户端，当前源码为 **HER v2.6.0**（[更新记录](docs/changelogs/v2.6.md)）；Releases 中的 Windows 安装包目前对应 v2.0。使用 Python 3.10 或更高版本，在 Windows PowerShell 中运行以下命令。
 
 ```powershell
 git clone https://github.com/kghggt/HER-Human-Emotion-Resonance.git HER-Windows
