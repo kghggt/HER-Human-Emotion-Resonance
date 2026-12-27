@@ -13,10 +13,10 @@
 
 本次导出环境为 Python 3.9、torch 和 torchaudio 2.1.0、transformers 4.40.2、numpy 1.26.4、onnx 1.16.2、onnxruntime 1.19.2、einops 0.7.0 和 pypinyin 0.51.0。还需要安装 GPT-SoVITS 模型模块的依赖。
 
-将 `REPO` 设为 Android 源码根目录的绝对路径，`WIN_REPO` 设为 [Windows 默认分支](https://github.com/kghggt/HER-Human-Emotion-Resonance)在本机的源码根目录。没有 Windows 源码时，可在独立工作目录运行以下命令获取。
+将 `REPO` 设为 Android 源码根目录的绝对路径，`WIN_REPO` 设为 [`win` 分支](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/win)在本机的源码根目录。没有 Windows 源码时，可在独立工作目录运行以下命令获取。
 
 ```bash
-git clone --depth 1 https://github.com/kghggt/HER-Human-Emotion-Resonance.git HER-Windows
+git clone --branch win --depth 1 https://github.com/kghggt/HER-Human-Emotion-Resonance.git HER-Windows
 export WIN_REPO="$PWD/HER-Windows"
 ```
 

@@ -4,7 +4,7 @@
 
 ## 获取 Android 源码
 
-`android` 分支用于手机端开发，默认分支用于 [Windows 桌面端](https://github.com/kghggt/HER-Human-Emotion-Resonance)。两个平台独立提交、测试和发布。不要将一端的整个分支合入另一端。
+`android` 分支用于手机端开发，默认分支 `win` 用于 [Windows 桌面端](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/win)。两个平台独立提交、测试和发布。不要将一端的整个分支合入另一端。
 
 ```bash
 git clone --branch android --single-branch https://github.com/kghggt/HER-Human-Emotion-Resonance.git HER-Android

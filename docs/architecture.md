@@ -36,4 +36,4 @@ flowchart LR
 
 ## Windows
 
-[默认分支中的桌面版](https://github.com/kghggt/HER-Human-Emotion-Resonance) 使用 PyQt5 和本地 GPT-SoVITS 进程，独立于 Android 构建。移动端的[音色导出工具](../mobile/tool/voice_export/README.md)会读取桌面版的模型定义。运行已安装的 Android 应用无需 Windows 进程。
+[桌面版](https://github.com/kghggt/HER-Human-Emotion-Resonance/tree/win/desktop) 使用 PyQt5 和本地 GPT-SoVITS 进程，独立于 Android 构建。移动端的[音色导出工具](../mobile/tool/voice_export/README.md)会读取桌面版的模型定义。运行已安装的 Android 应用无需 Windows 进程。
